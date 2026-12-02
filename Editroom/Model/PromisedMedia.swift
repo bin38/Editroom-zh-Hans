@@ -12,7 +12,7 @@ extension EditorModel {
     static var heldMediaFolder: URL {
         if let t = heldMediaFolderForTests { return t }
         return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Editroom/From Photos", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/Editroom-zh-Hans/From Photos", isDirectory: true)
     }
 
     /// Where promised files go now: beside the project once it's saved.
@@ -106,7 +106,7 @@ extension EditorModel {
         try? FileManager.default.removeItem(at: incoming)
         incomingCancels[drop] = nil
         for (p, d) in incomingDrop where d == drop { incomingDrop[p] = nil; incomingSelection.remove(p) }
-        if failed > 0 { importError = failed == 1 ? "One file couldn't be brought in." : "\(failed) files couldn't be brought in." }
+        if failed > 0 { importError = failed == 1 ? "1 个文件导入失败。" : "\(failed) 个文件导入失败。" }
     }
 
     /// Cancels picked imports: their placeholders go now, and as many of each drop's files are thrown away when they

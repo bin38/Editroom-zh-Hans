@@ -20,7 +20,7 @@ enum LocalPointed {
         let text = request.lowercased()
         func says(_ words: [String]) -> Bool { words.contains { text.contains($0) } }
         let selection = !named.isEmpty || mentions.contains(.selected) || (!ptr.selected.isEmpty && says([
-            "selected", "selection", "this clip", "this shot", "these clips", "these shots", "that clip", "that shot", "those clips", "those shots",
+            "selected", "selection", "this clip", "this shot", "these clips", "these shots", "该片段", "that shot", "those clips", "those shots",
         ]))
         // A span they typed ("between 0:05 and 0:06") is a range, just like the in/out one.
         let typedSpan = MagicTimes.span(in: request, fps: p.fps)
@@ -44,57 +44,56 @@ enum LocalPointed {
             return q.clips.filter { ids.contains($0.id) && visual($0) }.compactMap { c in
                 if look == "none" {
                     guard c.grade?.look != nil else { return nil }
-                    return .change(c.id, "No look") { q in
+                    return .change(c.id, "无滤镜") { q in
                         if let i = q.index(of: c.id) { var g = q.clips[i].grade ?? ColorGrade(); g.look = nil; q.clips[i].grade = g }
                     }
                 }
                 return c.grade?.look == look ? nil : .look(c.id, name: look)
             }
         }
-        func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
-        let cant = "For anything more, use Claude or ChatGPT."
+        let cant = "如需执行其他剪辑，请使用 Claude 或 ChatGPT。"
 
         // The selected clips.
         if selection {
             let chosen = (named.isEmpty ? ptr.selected : named).compactMap { id in p.clips.first { $0.id == id } }
-            guard !chosen.isEmpty else { return Outcome(said: "Nothing was selected. Select clips on the timeline first, then ask again.") }
+            guard !chosen.isEmpty else { return Outcome(said: "尚未选择片段。请先在时间轴选择片段后重试。") }
             let ids = p.unlocked(p.linked(Set(chosen.map(\.id))))
-            guard !ids.isEmpty else { return Outcome(said: "The selected clips are on locked tracks, so nothing was changed.") }
+            guard !ids.isEmpty else { return Outcome(said: "所选片段位于已锁定的轨道，无法修改。") }
             let n = chosen.filter { ids.contains($0.id) && $0.kind != .audio }.count
-            let what = named.isEmpty ? plural(max(n, 1), "selected clip")
-                : "clip" + (chosen.count == 1 ? " " : "s ") + chosen.map { p.name(of: $0) }.joined(separator: ", ")
+            let what = named.isEmpty ? "\(max(n, 1)) 个所选片段"
+                : "片段“" + chosen.map { p.name(of: $0) }.joined(separator: "、") + "”"
             if remove, speed == nil, look == nil {
                 edits.append(.remove(Array(ids), ripple: true))
-                return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "Took out the \(what) and closed the gap.")
+                return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "已移除\(what)并合拢空隙。")
             }
             var parts: [String] = []
             if let speed {
-                edits.append(.change(chosen.first!.id, String(format: "Speed ×%g", speed)) { q in q.setSpeed(ids: ids, speed: speed) })
-                parts.append(String(format: "set the %@ to %g%% speed", what, speed * 100))
+                edits.append(.change(chosen.first!.id, String(format: "速度 ×%g", speed)) { q in q.setSpeed(ids: ids, speed: speed) })
+                parts.append(String(format: "已将%@的速度设为 %g%%", what, speed * 100))
             }
             let looks = lookEdits(Array(ids), in: p)
             edits += looks
-            if let look, !looks.isEmpty { parts.append(look == "none" ? "took the look off" : "gave \(speed == nil ? "the \(what)" : "them") the \(look) look") }
+            if let look, !looks.isEmpty { parts.append(look == "none" ? "已移除滤镜" : "已为\(what)应用“\(BuiltInLook.displayName(look))”滤镜") }
             guard !edits.isEmpty else {
-                if look != nil { return Outcome(said: "The \(what) already \(look == "none" ? "have no look" : "have the \(look!) look").") }
-                return Outcome(said: "Local can take out, speed up, slow down or give a look to the selected clips. \(cant)")
+                if look != nil { return Outcome(said: "\(what)已处于所需的滤镜状态。") }
+                return Outcome(said: "本机模型可移除所选片段，也可为其加速、减速或应用滤镜。\(cant)")
             }
-            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: parts.joined(separator: " and ").capitalizedFirst + ".")
+            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: parts.joined(separator: "，") + "。")
         }
 
         // The in/out range.
         if range {
             guard let r = typedSpan.map({ (start: $0.start, end: min($0.end, p.duration)) }) ?? ptr.range, r.end > r.start else {
-                return Outcome(said: typedSpan != nil ? "That time is past the end of the edit." : "There's no in/out range set. Mark one with I and O, then ask again.")
+                return Outcome(said: typedSpan != nil ? "该时间已超出当前剪辑。" : "尚未设置范围。请用 I 和 O 设置入点和出点后重试。")
             }
-            let span = String(format: "%.1fs to %.1fs", r.start, r.end)
+            let span = String(format: "%.1f 秒到 %.1f 秒", r.start, r.end)
             let all = p.unlocked(Set(p.clips.map(\.id)))
             if says(["only", "keep ", "just "]), !says(["remove", "delete", "take out", "get rid", "cut out"]) {
-                edits.append(.change(nil, "Keep range") { q in q = q.cropped(to: r) })
-                return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "Kept just \(span) and took out the rest.")
+                edits.append(.change(nil, "保留范围") { q in q = q.cropped(to: r) })
+                return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "已保留 \(span)，并移除其余内容。")
             }
             if remove, speed == nil, look == nil {
-                edits.append(.change(nil, "Remove range") { q in
+                edits.append(.change(nil, "移除范围") { q in
                     let ids = q.unlocked(Set(q.clips.map(\.id)))
                     _ = q.split(ids: ids, at: r.start)
                     _ = q.split(ids: q.unlocked(Set(q.clips.map(\.id))), at: r.end)
@@ -106,7 +105,7 @@ enum LocalPointed {
                     q.inPoint = nil
                     q.outPoint = nil
                 })
-                return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "Took out \(span) and closed the gap.")
+                return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "已移除 \(span) 并合拢空隙。")
             }
             if speed != nil || look != nil {
                 // Cut at the range's edges, then change just what's inside.
@@ -114,22 +113,22 @@ enum LocalPointed {
                 _ = q.split(ids: all, at: r.start)
                 _ = q.split(ids: q.unlocked(Set(q.clips.map(\.id))), at: r.end)
                 let inside = q.clips.filter { $0.start >= r.start - 1e-6 && $0.end <= r.end + 1e-6 && !q.isLocked($0.trackID) }.map(\.id)
-                edits.append(.change(nil, "Cut at range") { x in
+                edits.append(.change(nil, "按范围剪切") { x in
                     _ = x.split(ids: x.unlocked(Set(x.clips.map(\.id))), at: r.start)
                     _ = x.split(ids: x.unlocked(Set(x.clips.map(\.id))), at: r.end)
                 })
                 var parts: [String] = []
                 if let speed {
-                    edits.append(.change(nil, String(format: "Speed ×%g", speed)) { x in
+                    edits.append(.change(nil, String(format: "速度 ×%g", speed)) { x in
                         let ids = Set(x.clips.filter { $0.start >= r.start - 1e-6 && $0.end <= r.end + 1e-6 && !x.isLocked($0.trackID) }.map(\.id))
                         x.setSpeed(ids: ids, speed: speed)
                     })
-                    parts.append(String(format: "set %@ to %g%% speed", span, speed * 100))
+                    parts.append(String(format: "已将 %@ 的速度设为 %g%%", span, speed * 100))
                 }
                 let looks = lookEdits(inside, in: q)
                 // The clips the looks go on only exist once the range is cut, with new ids: by time instead.
                 if let look, !looks.isEmpty {
-                    edits.append(.change(nil, look == "none" ? "No look" : look) { x in
+                    edits.append(.change(nil, look == "none" ? "无滤镜" : look) { x in
                         for i in x.clips.indices where x.clips[i].start >= r.start - 1e-6 && x.clips[i].end <= r.end + 1e-6
                             && !x.isLocked(x.clips[i].trackID) && (x.clips[i].kind == .video || x.clips[i].kind == .image) {
                             var g = x.clips[i].grade ?? ColorGrade()
@@ -137,12 +136,12 @@ enum LocalPointed {
                             x.clips[i].grade = g
                         }
                     })
-                    parts.append(look == "none" ? "took the look off \(span)" : "gave \(span) the \(look) look")
+                    parts.append(look == "none" ? "已移除 \(span) 的滤镜" : "已对 \(span) 应用“\(BuiltInLook.displayName(look))”滤镜")
                 }
-                if parts.isEmpty { return Outcome(said: "\(span) already looks like that.") }
-                return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: parts.joined(separator: " and ").capitalizedFirst + ".")
+                if parts.isEmpty { return Outcome(said: "\(span) 已处于所需状态。") }
+                return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: parts.joined(separator: "，") + "。")
             }
-            return Outcome(said: "Local can take out, keep only, speed up, slow down or give a look to the in/out range. \(cant)")
+            return Outcome(said: "本机模型可移除或仅保留入点至出点的区间，也可对其加速、减速或应用滤镜。\(cant)")
         }
 
         // The playhead.
@@ -150,31 +149,31 @@ enum LocalPointed {
         let at = String(format: "%.1fs", t)
         let all = p.unlocked(Set(p.clips.map(\.id)))
         if says(["after", "end here", "end at", "end it", "ends at", "ends here", "stop at", "stop here", "finish", "rest of"]) {
-            guard p.clips.contains(where: { all.contains($0.id) && $0.end > t + 1e-3 }) else { return Outcome(said: "Nothing comes after the playhead.") }
-            edits.append(.change(nil, "End here") { q in
+            guard p.clips.contains(where: { all.contains($0.id) && $0.end > t + 1e-3 }) else { return Outcome(said: "播放头之后没有内容。") }
+            edits.append(.change(nil, "在此结束") { q in
                 _ = q.split(ids: q.unlocked(Set(q.clips.map(\.id))), at: t)
                 let locked = Set(q.clips.map(\.trackID).filter { q.isLocked($0) })
                 q.clips.removeAll { $0.start >= t - 1e-6 && !locked.contains($0.trackID) }
             })
-            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "Ended it at \(at), taking out everything after.")
+            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "已在 \(at) 结束，后续内容已移除。")
         }
         if says(["before", "start here", "start at", "start it", "starts at", "starts here", "begin", "open at", "open here"]) {
-            guard t > 1e-3 else { return Outcome(said: "The playhead is at the start, so there's nothing before it.") }
-            edits.append(.change(nil, "Start here") { q in
+            guard t > 1e-3 else { return Outcome(said: "播放头位于开头，之前没有内容。") }
+            edits.append(.change(nil, "从此开始") { q in
                 _ = q.split(ids: q.unlocked(Set(q.clips.map(\.id))), at: t)
                 let locked = Set(q.clips.map(\.trackID).filter { q.isLocked($0) })
                 q.clips.removeAll { $0.end <= t + 1e-6 && !locked.contains($0.trackID) }
                 for i in q.clips.indices where !q.isLocked(q.clips[i].trackID) { q.clips[i].start = max(0, q.clips[i].start - t) }
             })
-            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "Started it at \(at), taking out everything before.")
+            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "已从 \(at) 开始，之前的内容已移除。")
         }
         if says(["split", "cut", "blade", "slice"]) {
             let under = p.clips.filter { all.contains($0.id) && $0.start < t - 1e-3 && $0.end > t + 1e-3 }
-            guard !under.isEmpty else { return Outcome(said: "There's no clip under the playhead to split.") }
-            edits.append(.change(under.first!.id, "Split") { q in _ = q.split(ids: Set(under.map(\.id)), at: t) })
-            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "Split \(plural(under.count, "clip")) at \(at).")
+            guard !under.isEmpty else { return Outcome(said: "播放头位置没有可分割的片段。") }
+            edits.append(.change(under.first!.id, "分割") { q in _ = q.split(ids: Set(under.map(\.id)), at: t) })
+            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "已在 \(at) 分割 \(under.count) 个片段。")
         }
-        return Outcome(said: "At the playhead, Local can split the clips there, or end or start the video there. \(cant)")
+        return Outcome(said: "本机模型可在播放头处分割片段，或将此处设为视频起点或终点。\(cant)")
     }
 }
 
@@ -195,7 +194,7 @@ extension LocalPointed {
         func frames(_ t: Double) -> Double { p.fps > 0 ? (t * p.fps).rounded() / p.fps : t }
         // Already in the edit (and not asked for at a spot): say so rather than add it again.
         if playhead == nil, p.clips.contains(where: { $0.assetID == id }) {
-            return Outcome(said: "\(asset.name) is already in your edit.")
+            return Outcome(said: "\(asset.name) 已在当前剪辑中。")
         }
         // As long as they said ("add a 5 second clip of…"), or 3 seconds.
         let wanted = recipe.seconds.map { max(0.5, $0) } ?? 3
@@ -245,9 +244,9 @@ extension LocalPointed {
             if !later.isEmpty { edits.append(.move(later, from: at, to: at + length, tracks: [:])) }
         }
         edits.append(.place(group, asset: id))
-        let whereSaid = playhead == nil ? "at the end" : p.clips.isEmpty ? "" : "at the playhead"
+        let whereSaid = playhead == nil ? "片尾" : p.clips.isEmpty ? "" : "播放头处"
         return Outcome(plan: MCPDraft.plan(base: p, edits: edits),
-                       said: "Added a \(Int(length.rounded()))-second clip of " + (recipe.asked.isEmpty ? asset.name : "the \(recipe.asked) from \(asset.name)") + (whereSaid.isEmpty ? "." : " \(whereSaid)."))
+                       said: "已在\(whereSaid.isEmpty ? "时间轴" : whereSaid)添加来自 \(asset.name) 的 \(Int(length.rounded())) 秒片段\(recipe.asked.isEmpty ? "" : "（" + recipe.asked + "）")。")
     }
 
     static func reorder(request: String, project p: Project) -> Outcome? {
@@ -291,40 +290,40 @@ extension LocalPointed {
         guard let track = p.videoTracks.first(where: { t in p.clips.contains { $0.trackID == t.id && ($0.kind == .video || $0.kind == .image) } }) else {
             return nil
         }
-        guard !p.isLocked(track.id) else { return Outcome(said: "The main video track is locked, so nothing was moved.") }
+        guard !p.isLocked(track.id) else { return Outcome(said: "主视频轨已锁定，无法移动片段。") }
         let shots = p.clips.filter { $0.trackID == track.id && ($0.kind == .video || $0.kind == .image) }.sorted { $0.start < $1.start }
-        func name(_ id: UUID) -> String { p.assets.first { $0.id == id }?.name ?? labels.first { $0.id == id }?.name ?? "that clip" }
+        func name(_ id: UUID) -> String { p.assets.first { $0.id == id }?.name ?? labels.first { $0.id == id }?.name ?? "该片段" }
         /// A clip named with @clip:, or the first use of a file.
         func shot(_ id: UUID) -> Clip? { shots.first { $0.id == id } ?? shots.first { $0.assetID == id } }
         for id in ids.prefix(2) where p.clips.contains(where: { $0.id == id }) && shot(id) == nil {
-            return Outcome(said: "Local can only move shots on the main video track, and \(name(id)) isn't one. For that, use Claude or ChatGPT.")
+            return Outcome(said: "\(name(id)) 位于其他轨道。本机模型仅能移动主视频轨的镜头，可使用 Claude 或 ChatGPT 完成此操作。")
         }
-        guard let a = shot(ids[0]) else { return Outcome(said: "\(name(ids[0])) isn't in the edit, so there's nothing to move.") }
+        guard let a = shot(ids[0]) else { return Outcome(said: "当前剪辑中找不到 \(name(ids[0]))，无法移动。") }
         var order = shots
         let said: String
         switch move {
         case .swap, .before, .after:
-            guard let b = shot(ids[1]), b.id != a.id else { return Outcome(said: "\(name(ids[1])) isn't in the edit, so there's nothing to move it next to.") }
+            guard let b = shot(ids[1]), b.id != a.id else { return Outcome(said: "当前剪辑中找不到目标片段 \(name(ids[1]))，无法移动。") }
             if move == .swap {
                 let i = order.firstIndex { $0.id == a.id }!, j = order.firstIndex { $0.id == b.id }!
                 order.swapAt(i, j)
-                said = "Swapped \(name(ids[0])) and \(name(ids[1]))."
+                said = "已交换 \(name(ids[0])) 和 \(name(ids[1]))。"
             } else {
                 order.removeAll { $0.id == a.id }
                 let j = order.firstIndex { $0.id == b.id }!
                 order.insert(a, at: move == .before ? j : j + 1)
-                said = "Put \(name(ids[0])) \(move == .before ? "in front of" : "after") \(name(ids[1]))."
+                said = "已将 \(name(ids[0])) 移至 \(name(ids[1])) \(move == .before ? "之前" : "之后")。"
             }
         case .start:
             order.removeAll { $0.id == a.id }
             order.insert(a, at: 0)
-            said = "Moved \(name(ids[0])) to the start."
+            said = "已将 \(name(ids[0])) 移至开头。"
         case .end:
             order.removeAll { $0.id == a.id }
             order.append(a)
-            said = "Moved \(name(ids[0])) to the end."
+            said = "已将 \(name(ids[0])) 移至结尾。"
         }
-        guard order.map(\.id) != shots.map(\.id) else { return Outcome(said: "\(said.dropLast()) — it was already there, so nothing changed.") }
+        guard order.map(\.id) != shots.map(\.id) else { return Outcome(said: "目标片段已在指定位置，无需移动。") }
         // Back to back from where the edit starts, each shot taking its own sound with it.
         var t = shots[0].start
         var deltas: [UUID: Double] = [:]
@@ -332,7 +331,7 @@ extension LocalPointed {
             deltas[c.id] = t - c.start
             t += c.duration
         }
-        let edit = MagicEdit.change(a.id, "Move") { q in
+        let edit = MagicEdit.change(a.id, "移动") { q in
             let links = Dictionary(q.clips.compactMap { c in deltas[c.id].flatMap { d in c.linkID.map { ($0, d) } } }, uniquingKeysWith: { x, _ in x })
             for i in q.clips.indices {
                 if let d = deltas[q.clips[i].id] {

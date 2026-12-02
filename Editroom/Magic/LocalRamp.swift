@@ -19,11 +19,11 @@ enum LocalRamp {
     static func plan(request: String, pointers ptr: MagicPointers, project p: Project) -> LocalPointed.Outcome {
         let t = request.lowercased()
         guard let track = p.videoTracks.first(where: { tr in p.clips.contains { $0.trackID == tr.id && $0.kind == .video } }) else {
-            return LocalPointed.Outcome(said: "There are no video shots on the timeline.")
+            return LocalPointed.Outcome(said: "时间轴上没有视频片段。")
         }
         let shots = p.clips.filter { $0.trackID == track.id && $0.kind == .video && $0.playsSource && !p.isLocked($0.trackID) }
             .sorted { $0.start < $1.start }
-        guard !shots.isEmpty else { return LocalPointed.Outcome(said: "The main video track is locked, so nothing was changed.") }
+        guard !shots.isEmpty else { return LocalPointed.Outcome(said: "主视频轨已锁定，未修改片段。") }
         // Pointed at: @clip names and selected clips.
         let found = MagicMention.find(in: request, media: p.assets, clips: MagicMention.clipLabels(p))
         var pointed = Set(found.compactMap { m -> UUID? in if case .clip(let id) = m.mention { return id } else { return nil } })
@@ -45,15 +45,15 @@ enum LocalRamp {
                 if after { cuts += 1 }
                 let points = (0.0, before ? 0.25 : 0, after ? 0.75 : 1, 1.0)
                 let ids = p.unlocked(p.linked([c.id]))
-                edits.append(.change(c.id, "Speed ramp") { q in
+                edits.append(.change(c.id, "变速曲线") { q in
                     guard let now = q.clip(c.id) else { return }
                     q.setRamp(ids: ids, speed: now.speed, points: points, start: fast, end: fast)
                 })
             }
-            guard !edits.isEmpty else { return LocalPointed.Outcome(said: "There are no cuts between shots to ramp into.") }
+            guard !edits.isEmpty else { return LocalPointed.Outcome(said: "没有可设置变速的剪切点。") }
             return LocalPointed.Outcome(plan: MCPDraft.plan(base: p, edits: edits),
-                                        said: String(format: "Ramped up to %d%% into %d cut%@ and back down out of %@.",
-                                                     Int((fast * 100).rounded()), cuts, cuts == 1 ? "" : "s", cuts == 1 ? "it" : "them"))
+                                        said: String(format: "已在 %2$d 个剪切点前加速至 %1$d%%，并在切换后减速。",
+                                                     Int((fast * 100).rounded()), cuts))
         }
 
         // A moment within a shot: the selected shots, else the one at the playhead, else the longest.
@@ -69,14 +69,14 @@ enum LocalRamp {
             let points = (mid - 0.2, mid - 0.1, mid + 0.1, mid + 0.2)
             let ids = p.unlocked(p.linked([c.id]))
             let around = c.speed
-            edits.append(.change(c.id, speed < 1 ? "Slow-mo ramp" : "Speed ramp") { q in
+            edits.append(.change(c.id, speed < 1 ? "渐变慢动作" : "变速曲线") { q in
                 q.setRamp(ids: ids, speed: speed, points: points, start: around, end: around)
             })
         }
         let n = targets.count
-        let what = speed < 1 ? "Slowed" : "Sped up"
+        let what = speed < 1 ? "减速" : "加速"
         return LocalPointed.Outcome(plan: MCPDraft.plan(base: p, edits: edits),
-                                    said: String(format: "%@ a moment in %@ to %d%%, easing in and out of it.", what,
-                                                 n == 1 ? "the shot" : "\(n) shots", Int((speed * 100).rounded())))
+                                    said: String(format: "已将%2$@中的一段%1$@至 %3$d%%，并平滑过渡。", what,
+                                                 n == 1 ? "该镜头" : "\(n) 个镜头", Int((speed * 100).rounded())))
     }
 }

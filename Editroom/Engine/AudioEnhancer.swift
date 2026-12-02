@@ -127,14 +127,14 @@ enum AudioEnhancer {
     // MARK: Steps
 
     private static func decode(asset: AVAsset, track: AVAssetTrack, to url: URL) throws {
-        guard let reader = try? AVAssetReader(asset: asset) else { throw Failure(message: "Couldn't read the sound.") }
+        guard let reader = try? AVAssetReader(asset: asset) else { throw Failure(message: "无法读取音频。") }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 2,
             AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
         ])
         output.alwaysCopiesSampleData = false
         reader.add(output)
-        guard reader.startReading() else { throw Failure(message: "Couldn't read the sound.") }
+        guard reader.startReading() else { throw Failure(message: "无法读取音频。") }
         let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         var written: AVAudioFramePosition = 0
         while let sample = output.copyNextSampleBuffer() {
@@ -157,7 +157,7 @@ enum AudioEnhancer {
             written += AVAudioFramePosition(frames)
             try check()
         }
-        if reader.status == .failed { throw Failure(message: "Couldn't read the sound.") }
+        if reader.status == .failed { throw Failure(message: "无法读取音频。") }
     }
 
     private static func writeSilence(_ frames: Int, to file: AVAudioFile) throws {
@@ -213,7 +213,7 @@ enum AudioEnhancer {
                 fed += AVAudioFramePosition(b.frameLength)
             }
             let status = try engine.renderOffline(chunk, to: rendered)
-            guard status == .success else { throw Failure(message: "Couldn't process the sound.") }
+            guard status == .success else { throw Failure(message: "无法处理音频。") }
             if delay == nil { delay = AVAudioFramePosition((units.map { $0.auAudioUnit.latency }.reduce(0, +) * rate).rounded()) }
             let n = AVAudioFramePosition(rendered.frameLength)
             // The units' delay comes off the front; the end stops at the file's length.
@@ -348,7 +348,7 @@ enum AudioEnhancer {
         let ba = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n))!
         let bb = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n))!
         let log2n = vDSP_Length(12)
-        guard let fft = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2)) else { throw Failure(message: "Couldn't analyse the sound.") }
+        guard let fft = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2)) else { throw Failure(message: "无法分析音频。") }
         defer { vDSP_destroy_fftsetup(fft) }
         var window = [Float](repeating: 0, count: n)
         vDSP_hann_window(&window, vDSP_Length(n), Int32(vDSP_HANN_NORM))

@@ -80,7 +80,7 @@ final class Workspace: ObservableObject {
         let path = url.standardizedFileURL.path
         if let open = tabs.first(where: { $0.openPath == path }) { select(open); return }
         guard FileManager.default.fileExists(atPath: path) else {
-            active.importError = "“\(url.lastPathComponent)” can't be found. It may have been moved or deleted."
+            active.importError = "找不到“\(url.lastPathComponent)”。文件可能已移动或删除。"
             return
         }
         guard !locked else { return }

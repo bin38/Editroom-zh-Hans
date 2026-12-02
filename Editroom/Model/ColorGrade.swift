@@ -36,6 +36,11 @@ struct ColorGrade: Codable, Hashable {
         return g == ColorGrade()
     }
 
+    var localizedLookLabel: String {
+        guard let look else { return "无" }
+        return BuiltInLook.named(look) == nil ? lookLabel : BuiltInLook.displayName(look)
+    }
+
     var lookLabel: String {
         guard let look else { return "None" }
         if BuiltInLook.named(look) != nil { return look }
@@ -138,6 +143,21 @@ enum BuiltInLook {
     private static let retired: [(name: String, recipe: GradeRecipe)] = [
         ("Faded", GradeRecipe(contrast: -18, saturation: -20, fade: 0.07)),
     ]
+
+    static func displayName(_ name: String) -> String {
+        switch name {
+        case "Warm film": "暖调胶片"
+        case "Golden hour": "黄金时刻"
+        case "Film print": "胶片冲印"
+        case "Teal and orange": "青橙色调"
+        case "Pastel": "柔和粉彩"
+        case "Bleach bypass": "漂白旁路"
+        case "Mono": "黑白"
+        case "Cool night": "冷调夜色"
+        case "Faded": "褪色"
+        default: name
+        }
+    }
 
     static func named(_ name: String) -> GradeRecipe? {
         (all + retired).first { $0.name == name }?.recipe

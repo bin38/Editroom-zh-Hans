@@ -18,6 +18,14 @@ struct SettingsView: View {
         }
         /// The tab's name kept in UserDefaults ("general", "shortcuts", "magic", "updates").
         var key: String { rawValue.lowercased() }
+        var title: String {
+            switch self {
+            case .general: "通用"
+            case .shortcuts: "快捷键"
+            case .magic: "智能剪辑"
+            case .updates: "更新"
+            }
+        }
     }
 
     @AppStorage("settingsTab") private var tabKey = "shortcuts"
@@ -52,7 +60,7 @@ struct SettingsView: View {
         .id(themes.look)
         .frame(width: 600, height: 640)
         .background(Theme.panel)
-        .navigationTitle("Settings")
+        .navigationTitle("设置")
         .preferredColorScheme(Theme.scheme)
     }
 
@@ -61,7 +69,7 @@ struct SettingsView: View {
         return Button { tabKey = item.key } label: {
             VStack(spacing: 3) {
                 Image(systemName: item.symbol).font(.system(size: 20)).frame(width: 28, height: 26)
-                Text(item.rawValue).font(.system(size: 13))
+                Text(item.title).font(.system(size: 13))
             }
             .foregroundStyle(selected ? Theme.text : Theme.textDim)
             .padding(.horizontal, 10)
@@ -109,9 +117,9 @@ private struct GeneralSettings: View {
     var body: some View {
         ScrollView {
         VStack(alignment: .leading, spacing: 0) {
-        PageTitle("General")
+        PageTitle("通用")
         VStack(alignment: .leading, spacing: 18) {
-            SettingsSection("Theme") {
+            SettingsSection("主题") {
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(AppTheme.allCases) { theme in
                         ThemeChoice(theme: theme, selected: themes.theme == theme) { themes.theme = theme }
@@ -121,19 +129,19 @@ private struct GeneralSettings: View {
                 .padding(.top, 12)
                 .padding(.bottom, 10)
             }
-            SettingsSection("View") {
-                SettingsRow("Media") {
+            SettingsSection("显示") {
+                SettingsRow("素材库") {
                     SegmentedChoice(options: MediaLayout.allCases.map { ($0, $0.name) }, selection: $mediaLayout)
                 }
                 Divider().overlay(Theme.stroke)
-                SettingsRow("Show time as") {
+                SettingsRow("时间显示格式") {
                     SegmentedChoice(options: [(TimeStyle.timecode, "00:00:05:15"), (TimeStyle.simple, "0:05.50")],
                                     selection: $themes.timeStyle, mono: true)
                 }
             }
-            SettingsSection("Saving") {
-                SettingsRow("Auto-save", detail: autosave ? "Saved projects save themselves as you edit."
-                                                          : "Projects change only when you save (⌘S).") {
+            SettingsSection("保存") {
+                SettingsRow("自动保存", detail: autosave ? "编辑时自动保存已存储的项目。"
+                                                          : "按 ⌘S 保存后，修改才会写入项目文件。") {
                     Toggle("", isOn: $autosave)
                         .toggleStyle(.switch)
                         .labelsHidden()
@@ -141,11 +149,11 @@ private struct GeneralSettings: View {
                         .tint(Theme.accent)
                 }
             }
-            SettingsSection("Transcription") {
+            SettingsSection("语音转写") {
                 SpeechLanguageRow()
             }
-            SettingsSection("Export") {
-                SettingsRow("FCPXML timeline", detail: "Adds FCPXML (.fcpxml) to the Export format list for Final Cut Pro and DaVinci Resolve.") {
+            SettingsSection("导出") {
+                SettingsRow("FCPXML 时间轴", detail: "将 FCPXML（.fcpxml）加入导出格式，可用于 Final Cut Pro 和 DaVinci Resolve。") {
                     Toggle("", isOn: $fcpxmlExport)
                         .toggleStyle(.switch)
                         .labelsHidden()
@@ -170,21 +178,21 @@ private struct SpeechLanguageRow: View {
 
     private static func name(_ l: Locale) -> String { Locale.current.localizedString(forIdentifier: l.identifier) ?? l.identifier }
     private var macLanguage: String {
-        Locale.current.localizedString(forLanguageCode: Locale.current.language.languageCode?.identifier ?? "") ?? "your Mac's"
+        Locale.current.localizedString(forLanguageCode: Locale.current.language.languageCode?.identifier ?? "") ?? "系统语言"
     }
 
     private var detail: String {
-        var lines = [chosen.isEmpty ? "Automatic uses your Mac's language (\(macLanguage))." : "Captions and search hear speech in this language."]
+        var lines = [chosen.isEmpty ? "选择“自动”时使用 Mac 的系统语言（\(macLanguage)）。" : "字幕和语音搜索使用所选语言进行识别。"]
         if !unavailable.isEmpty {
-            lines.append("\(unavailable.joined(separator: ", ")) can't be transcribed on this Mac.")
+            lines.append("这台 Mac 无法转写以下语言：\(unavailable.joined(separator: "、"))。")
         }
         return lines.joined(separator: " ")
     }
 
     var body: some View {
-        SettingsRow("Speech language", detail: detail) {
+        SettingsRow("语音语言", detail: detail) {
             Picker("", selection: $chosen) {
-                Text("Automatic").tag("")
+                Text("自动").tag("")
                 Divider()
                 ForEach(languages, id: \.identifier) { l in Text(Self.name(l)).tag(l.identifier) }
             }
@@ -412,7 +420,7 @@ private final class ShortcutRecorder: ObservableObject {
                 // Escape cancels.
                 if let combo = KeyCombo(event: e) {
                     if let taken = ShortcutStore.shared.set(action, to: combo) {
-                        self.show("\(combo.display) was \(taken.title)'s shortcut, so \(taken.title) no longer has it.")
+                        self.show("已将 \(combo.display) 分配给当前操作，原操作“\(taken.title)”不再使用此快捷键。")
                     }
                 }
                 self.stop()
@@ -444,7 +452,7 @@ private struct ShortcutSettings: View {
     /// The skimming choice under Play / Pause shows with it, and for searches about skimming.
     private var showsSkim: Bool {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
-        return matches(.playPause) || (!q.isEmpty && ["skim", "playhead", "space"].contains { $0.hasPrefix(q) || q.hasPrefix($0) })
+        return matches(.playPause) || (!q.isEmpty && ["skim", "playhead", "space", "掠读", "播放头", "空格"].contains { $0.hasPrefix(q) || q.hasPrefix($0) })
     }
 
     private func matches(_ a: ShortcutAction) -> Bool {
@@ -457,10 +465,10 @@ private struct ShortcutSettings: View {
         VStack(spacing: 0) {
             ScrollView {
               VStack(alignment: .leading, spacing: 0) {
-                PageTitle("Shortcuts")
+                PageTitle("快捷键")
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Theme.textFaint)
-                    TextField("Search shortcuts", text: $search)
+                    TextField("搜索快捷键", text: $search)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12.5))
                         .foregroundStyle(Theme.text)
@@ -495,12 +503,12 @@ private struct ShortcutSettings: View {
 
             Divider().overlay(Theme.stroke)
             HStack {
-                Text(recorder.note ?? (keys.recording != nil ? "Press the new shortcut, or Esc to cancel." : "Click a shortcut to change it. Right-click for more."))
+                Text(recorder.note ?? (keys.recording != nil ? "请按下新快捷键，或按 Esc 取消。" : "点按快捷键可修改，右键可查看更多选项。"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(recorder.note != nil ? Theme.text : Theme.textDim)
                     .lineLimit(2)
                 Spacer()
-                PillButton(title: "Restore Defaults", prominent: false) {
+                PillButton(title: "恢复默认设置", prominent: false) {
                     recorder.stop()
                     keys.resetAll()
                 }
@@ -519,11 +527,11 @@ private struct SkimPlayRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text("↳  While skimming, play from")
+            Text("↳  掠读时，从此处播放")
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.textDim)
             Spacer()
-            SegmentedChoice(options: [(false, "Playhead"), (true, "Skimmer")], selection: $fromSkimmer)
+            SegmentedChoice(options: [(false, "播放头"), (true, "掠读指针")], selection: $fromSkimmer)
         }
         .padding(.leading, 24)
         .padding(.trailing, 12)
@@ -545,11 +553,11 @@ private struct ShortcutRow: View {
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.text)
             if keys.isChanged(action) {
-                Circle().fill(Theme.accent).frame(width: 5, height: 5).help("Changed from the default")
+                Circle().fill(Theme.accent).frame(width: 5, height: 5).help("已更改默认设置")
             }
             Spacer()
             if recording {
-                Text("Press keys…")
+                Text("请按键…")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 10)
@@ -557,7 +565,7 @@ private struct ShortcutRow: View {
                     .background(Capsule().fill(Theme.accent.opacity(0.25)))
                     .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.8)))
             } else if keys.combos(action).isEmpty {
-                Text("None").font(.system(size: 11.5)).foregroundStyle(Theme.textFaint)
+                Text("无").font(.system(size: 11.5)).foregroundStyle(Theme.textFaint)
             } else {
                 HStack(spacing: 4) {
                     ForEach(keys.combos(action), id: \.self) { KeyCap(text: $0.display) }
@@ -571,10 +579,10 @@ private struct ShortcutRow: View {
         .onHover { hovering = $0 }
         .onTapGesture { recording ? recorder.stop() : recorder.start(action) }
         .contextMenu {
-            Button("Change Shortcut") { recorder.start(action) }
-            Button("Remove Shortcut") { keys.clear(action) }
+            Button("更改快捷键") { recorder.start(action) }
+            Button("移除快捷键") { keys.clear(action) }
                 .disabled(keys.combos(action).isEmpty)
-            Button("Restore Default (\(action.defaults.map(\.display).joined(separator: ", ")))") { keys.reset(action) }
+            Button("恢复默认快捷键（\(action.defaults.map(\.display).joined(separator: "、"))）") { keys.reset(action) }
                 .disabled(!keys.isChanged(action))
         }
     }
@@ -610,17 +618,17 @@ private struct MagicSettings: View {
     var body: some View {
         ScrollView {
           VStack(alignment: .leading, spacing: 0) {
-            PageTitle("Magic")
+            PageTitle("智能剪辑")
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel(text: "Magic")
+                    SectionLabel(text: "智能剪辑")
                     VStack(spacing: 0) {
-                        ToggleRow(title: "Enable Magic",
-                                  note: "Magic makes an edit for you: a quick cut on this Mac, or one Claude or ChatGPT works out from what you ask. Off hides the Magic button.",
+                        ToggleRow(title: "启用智能剪辑",
+                                  note: "在本机快速剪辑，或按要求交给 Claude 或 ChatGPT 剪辑。关闭后将隐藏智能剪辑按钮。",
                                   isOn: $magicEnabled, boxed: false)
                         Divider().overlay(Theme.stroke)
-                        ToggleRow(title: "Show Magic at work",
-                                  note: "Watch the cursors make the edit. Off, the edit appears at once, as one step you can undo.",
+                        ToggleRow(title: "显示智能剪辑过程",
+                                  note: "在时间轴上查看光标剪辑的过程。关闭后将直接显示剪辑结果，可一次撤销。",
                                   isOn: $showWork, boxed: false)
                             .disabled(!magicEnabled)
                             .opacity(magicEnabled ? 1 : 0.4)
@@ -629,7 +637,7 @@ private struct MagicSettings: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel(text: "AI apps")
+                    SectionLabel(text: "AI 应用")
                     VStack(spacing: 0) {
                         ForEach(Array(apps.enumerated()), id: \.element) { i, app in
                             if i > 0 { Divider().overlay(Theme.stroke).padding(.leading, 58) }
@@ -637,18 +645,18 @@ private struct MagicSettings: View {
                         }
                     }
                     .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.field))
-                    Text("Connected apps use your own Claude or ChatGPT plan; no API key needed. Disconnecting stops Editroom answering that app, for Magic and for edits you ask for in the app.")
+                    Text("已连接的应用使用你的 Claude 或 ChatGPT 订阅，无需 API 密钥。断开后，该应用将无法在 Editroom 中执行智能剪辑或接收外部剪辑请求。")
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.textFaint)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel(text: "Editing from other apps")
-                    ToggleRow(title: "Let AI apps edit in Editroom",
+                    SectionLabel(text: "从其他应用剪辑")
+                    ToggleRow(title: "允许 AI 应用在 Editroom 中剪辑",
                               note: server.enabled
-                                ? "On: connected apps can edit here, with their own cursor, and every change can be undone. Only apps on this Mac can reach Editroom."
-                                : "Off: no app can reach Editroom, and Magic only makes quick cuts on this Mac.",
+                                ? "开启后，本机已连接的应用可用各自的光标剪辑，每项修改都可撤销。"
+                                : "已关闭外部连接。智能剪辑仅可在本机进行快速剪辑。",
                               isOn: $server.enabled)
                     OwnAgentRow(enabled: server.enabled)
                     if let problem = server.problem, server.enabled {
@@ -659,7 +667,7 @@ private struct MagicSettings: View {
                         let active = server.clients.values.filter { context.date.timeIntervalSince($0.lastSeen) < 60 }
                         if !active.isEmpty {
                             HStack(spacing: 10) {
-                                Text("Working now:").font(.system(size: 11.5)).foregroundStyle(Theme.textDim)
+                                Text("正在剪辑").font(.system(size: 11.5)).foregroundStyle(Theme.textDim)
                                 ForEach(active.sorted { $0.lastSeen > $1.lastSeen }) { c in
                                     HStack(spacing: 5) {
                                         Circle().fill(Color(nsColor: MCPTools.color(for: c.name))).frame(width: 7, height: 7)
@@ -689,21 +697,19 @@ private struct OwnAgentRow: View {
     @State private var copied = false
 
     private var prompt: String {
-        let launcher = Bundle.main.executablePath ?? "/Applications/Editroom.app/Contents/MacOS/Editroom"
+        let launcher = Bundle.main.executablePath ?? "/Applications/Editroom 简体中文.app/Contents/MacOS/Editroom"
         return """
-        Connect to Editroom, the video editor on my Mac, and edit only through its MCP tools (never screenshots or clicks). \
-        Its MCP server runs as the command "\(launcher)" with the argument --mcp (stdio; it opens Editroom when needed), \
-        or at \(MCPServer.endpoint) (Streamable HTTP) while Editroom is open. Add it to your MCP settings as "editroom" \
-        (or use the entry if it's already there). Until its tools appear in a new session, call the address directly. \
-        Then call get_project and list_media, and follow the instructions Editroom sends when you connect.
+        请连接我 Mac 上的 Editroom 视频编辑器，并使用它的 MCP 工具剪辑。运行“\(launcher)”并传入 --mcp 参数即可建立 stdio 连接，应用会在需要时打开。\
+        如 Editroom 已打开，也可通过 \(MCPServer.endpoint) 使用 Streamable HTTP。请在 MCP 设置中添加名为 editroom 的服务，已有配置则沿用。\
+        如果工具要在新会话中才生效，可先调用上述地址。连接后调用 get_project 和 list_media，并按照 Editroom 返回的说明操作。
         """
     }
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Connect another AI app").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-                Text("Using a different AI app? Copy this prompt and paste it in, and it connects itself and can start editing.")
+                Text("连接其他 AI 应用").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                Text("将这段提示词复制到其他 AI 应用中，让它连接 Editroom 并开始剪辑。")
                     .font(.system(size: 11.5)).foregroundStyle(Theme.textDim)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -716,8 +722,8 @@ private struct OwnAgentRow: View {
             } label: {
                 // Always as wide as "Copy Prompt", so the note beside it doesn't rewrap when it says "Copied".
                 ZStack {
-                    Text("Copy Prompt").hidden()
-                    Text(copied ? "Copied" : "Copy Prompt")
+                    Text("复制提示词").hidden()
+                    Text(copied ? "已复制" : "复制提示词")
                 }
             }
             .controlSize(.small)
@@ -774,19 +780,19 @@ private struct AppRow: View {
 
     private var note: String {
         switch (app, state) {
-        case (_, .missing): "Not on this Mac."
-        case (_, .working): "One moment…"
+        case (_, .missing): "尚未在这台 Mac 上安装。"
+        case (_, .working): "请稍候…"
         case (_, .failed(let message)): message
         case (.claude, .ready):
             connect.claudeAppOff && connect.claudeExtensionInstalled
-                ? "Disconnected. To remove Editroom from Claude too, use Claude's Settings > Extensions."
-                : "Adds Editroom to the Claude app as an extension."
-        case (.claude, .waiting): "Click Install in the Claude app to finish."
-        case (.claude, .connected): "Connected. Claude can edit here, and Magic can use it."
-        case (.chatgpt, .ready): "Adds Editroom to Codex in the ChatGPT app."
-        case (.chatgpt, .connected): "Connected. ChatGPT can edit here, and Magic can use it."
-        case (.claudeCode, .ready): "Adds Editroom to Claude Code for all your projects."
-        case (.claudeCode, .connected): "Connected. New Claude Code sessions can edit here."
+                ? "已断开。要从 Claude 中移除 Editroom，请前往 Claude 设置中的扩展页面。"
+                : "将 Editroom 作为扩展添加到 Claude。"
+        case (.claude, .waiting): "请在 Claude 中点按“Install”完成安装。"
+        case (.claude, .connected): "已连接。Claude 可以剪辑当前项目，智能剪辑也可以使用 Claude。"
+        case (.chatgpt, .ready): "将 Editroom 接入 Codex。"
+        case (.chatgpt, .connected): "已连接。ChatGPT 可通过 Codex 剪辑当前项目，智能剪辑也可以使用它。"
+        case (.claudeCode, .ready): "为所有项目将 Editroom 接入 Claude Code。"
+        case (.claudeCode, .connected): "已连接。新建的 Claude Code 会话可以剪辑当前项目。"
         default: ""
         }
     }
@@ -821,25 +827,25 @@ private struct AppRow: View {
         switch state {
         case .missing:
             if let url = app.download {
-                PillButton(title: "Get \(app.title)", prominent: false) { NSWorkspace.shared.open(url) }
+                PillButton(title: "获取 \(app.title)", prominent: false) { NSWorkspace.shared.open(url) }
             }
         case .working:
             ProgressView().controlSize(.small).frame(width: 60)
         case .waiting:
             HStack(spacing: 6) {
-                PillButton(title: "Cancel", prominent: false) { connect.cancelWaiting() }
-                PillButton(title: "Open Claude Again", prominent: false) { connect.reopenClaude() }
+                PillButton(title: "取消", prominent: false) { connect.cancelWaiting() }
+                PillButton(title: "重新打开 Claude", prominent: false) { connect.reopenClaude() }
             }
         case .connected:
-            PillButton(title: "Disconnect", prominent: false) { connect.disconnect(app) }
+            PillButton(title: "断开连接", prominent: false) { connect.disconnect(app) }
         case .ready:
-            PillButton(title: "Connect", prominent: true) {
+            PillButton(title: "连接", prominent: true) {
                 // Connecting an app means letting AI apps in.
                 if !MCPServer.shared.enabled { MCPServer.shared.enabled = true }
                 connect.connect(app)
             }
         case .failed:
-            PillButton(title: "Try Again", prominent: true) { connect.connect(app) }
+            PillButton(title: "重试", prominent: true) { connect.connect(app) }
         }
     }
 }
@@ -848,54 +854,19 @@ private struct AppRow: View {
 
 /// Which version this is, and checking for new ones (Updates).
 private struct UpdateSettings: View {
-    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development" }
+    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "开发版" }
     private var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—" }
-    @ObservedObject private var updates = Updates.shared
-    private var checked: String {
-        guard let d = updates.lastCheck else { return "Never" }
-        return d.formatted(date: .abbreviated, time: .shortened)
-    }
-
     var body: some View {
         ScrollView {
-          VStack(alignment: .leading, spacing: 0) {
-            PageTitle("Updates")
-            VStack(alignment: .leading, spacing: 16) {
-                Card(title: "Software Update") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Row(name: "Installed version", value: "\(version) (\(build))")
-                        Row(name: "Last checked", value: checked)
-                        Divider().overlay(Theme.stroke)
-                        Toggle("Check for updates automatically", isOn: Binding(get: { updates.automatic }, set: { updates.automatic = $0 }))
-                            .toggleStyle(.checkbox)
-                            // The grey it's always had: the accent is lighter on Light, for alerts' main buttons.
-                            .tint(Color(red: 0.557, green: 0.557, blue: 0.541))
-                            .font(.system(size: 12))
-                            .disabled(!updates.running)
-                        PillButton(title: "Check for Updates…", prominent: false) { updates.check() }
-                            .disabled(!updates.canCheck)
-                        if !updates.running {
-                            Text("This build doesn't check for updates.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Theme.textFaint)
-                        }
-                    }
-                }
-                Card(title: "Release Notes") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Each update lists what's new before you install it. Every version's notes are on GitHub.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.textDim)
-                            .fixedSize(horizontal: false, vertical: true)
-                        PillButton(title: "View GitHub Releases", prominent: false) {
-                            NSWorkspace.shared.open(URL(string: "https://github.com/robbietilton/Editroom/releases")!)
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                PageTitle("更新")
+                Card(title: "软件更新") {
+                    Row(name: "中文版当前版本", value: "\(version) (\(build))")
+                    PillButton(title: "查看中文版发布页", prominent: false) { Updates.shared.check() }
                 }
             }
-          }
-          .padding(.horizontal, 24)
-          .padding(.vertical, 16)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
         }
     }
 

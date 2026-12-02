@@ -38,8 +38,8 @@ enum LocalImprover {
         func levelPart(_ edits: [MagicEdit]) -> String {
             let n = edits.filter { if case .gain = $0 { return true } else { return false } }.count
             let silent = recipe.levelSilent.isEmpty ? ""
-                : " (\(recipe.levelSilent.joined(separator: ", ")) \(recipe.levelSilent.count == 1 ? "has" : "have") no sound, so \(recipe.levelSilent.count == 1 ? "it was" : "they were") left as \(recipe.levelSilent.count == 1 ? "it is" : "they are"))"
-            return "set \(n) audio clip\(n == 1 ? "" : "s") to the same level" + silent
+                : "（\(recipe.levelSilent.joined(separator: "、")) 无声，已跳过）"
+            return "已统一 \(n) 个音频片段的音量" + silent
         }
         // Only the audio levels (and maybe a look): just that.
         if recipe.onlyLevels {
@@ -49,15 +49,15 @@ enum LocalImprover {
             }
             if recipe.levelGains.isEmpty {
                 return Outcome(plan: MagicPlan(base: p, tasks: []), summary: "", focused: true,
-                               message: "There's no audio on the timeline to level.")
+                               message: "时间轴上没有可调整音量的音频。")
             }
             guard !edits.isEmpty else {
                 return Outcome(plan: MagicPlan(base: p, tasks: []), summary: "", focused: true,
-                               message: "Your audio clips are already at the same level.")
+                               message: "各音频片段的音量已经一致。")
             }
             var parts = levelEdits(p).isEmpty ? [] : [levelPart(edits)]
-            if let look = recipe.look, look != "none" { parts.append("one look (\(look))") }
-            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), summary: parts.joined(separator: ", "), focused: true)
+            if let look = recipe.look, look != "none" { parts.append("统一滤镜（\(BuiltInLook.displayName(look))）") }
+            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), summary: parts.joined(separator: "，"), focused: true)
         }
         // The main picture track: the lowest video track with shots on it.
         guard let track = p.videoTracks.first(where: { t in p.clips.contains { $0.trackID == t.id && isShot($0) } }),
@@ -105,7 +105,7 @@ enum LocalImprover {
             var edits: [MagicEdit] = []
             let ids = p.unlocked(p.linked(Set(shots.map(\.id))))
             if shots.contains(where: { $0.kind == .video && abs($0.speed - speed) > 1e-3 }) {
-                edits.append(.change(shots.first!.id, String(format: "Speed ×%g", speed)) { q in q.setSpeed(ids: ids, speed: speed) })
+                edits.append(.change(shots.first!.id, String(format: "速度 ×%g", speed)) { q in q.setSpeed(ids: ids, speed: speed) })
             }
             if let look = recipe.look, look != "none" {
                 for c in shots where c.grade?.look != look { edits.append(.look(c.id, name: look)) }
@@ -117,10 +117,10 @@ enum LocalImprover {
             guard !edits.isEmpty else { return nil }
             let before = (shots.map(\.end).max() ?? 0) - shots.first!.start
             let after = (q.clips.filter { $0.trackID == track.id }.map(\.end).max() ?? 0) - shots.first!.start
-            var parts = [String(format: "set every clip to %g%% speed (%.1fs to %.1fs)", speed * 100, before, after)]
-            if recipe.look != nil { parts.append("one look (\(recipe.look!))") }
+            var parts = [String(format: "已将所有片段设为 %g%% 速度（时长由 %.1f 秒变为 %.1f 秒）", speed * 100, before, after)]
+            if recipe.look != nil { parts.append("统一滤镜（\(BuiltInLook.displayName(recipe.look!))）") }
             if !levels.isEmpty { parts.append(levelPart(levels)) }
-            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), summary: parts.joined(separator: ", "), focused: true)
+            return Outcome(plan: MCPDraft.plan(base: p, edits: edits), summary: parts.joined(separator: "，"), focused: true)
         }
 
         // 0. Media they named: only those, or not those. A request like that is done on its own: nothing
@@ -224,7 +224,7 @@ enum LocalImprover {
                 }
                 planned = lengths
                 if need > 0.5 {
-                    notes.append("it can't be \(Int(target)) seconds long: all the footage in your shots only adds up to about \(Int((target - need).rounded()))")
+                    notes.append("所有素材合计约 \(Int((target - need).rounded())) 秒，无法达到目标 \(Int(target)) 秒")
                 }
             }
         }
@@ -247,7 +247,7 @@ enum LocalImprover {
             placing = c
             song = c
         } else if recipe.music == .add, songOnTimeline == nil {
-            notes.append("there's no music in your Media to add")
+            notes.append("素材库中没有可添加的音乐")
         }
         var cuts: [Double] = [firstStart]   // where each kept shot starts, then where the last one ends
         var lengths: [Double] = []
@@ -296,7 +296,7 @@ enum LocalImprover {
         case .unchanged: nil
         }
         if let size, p.width != size.0 || p.height != size.1 {
-            edits.append(.change(nil, recipe.frame.rawValue.capitalized) { q in
+            edits.append(.change(nil, recipe.frame.label) { q in
                 q.width = size.0
                 q.height = size.1
                 q.settingsLocked = true
@@ -405,7 +405,7 @@ enum LocalImprover {
                 c.trackID = free.id
             } else {
                 let id = UUID()
-                edits.append(.change(nil, "Add audio track") { q in
+                edits.append(.change(nil, "添加音轨") { q in
                     var t = Track(kind: .audio)
                     t.id = id
                     q.audioTracks.append(t)
@@ -436,7 +436,7 @@ enum LocalImprover {
             if common == "none" {
                 if c.grade?.look != nil {
                     let id = c.id
-                    edits.append(.change(id, "No look") { q in
+                    edits.append(.change(id, "移除滤镜") { q in
                         if let i = q.index(of: id) { var g = q.clips[i].grade ?? ColorGrade(); g.look = nil; q.clips[i].grade = g.isNeutral ? nil : g }
                     })
                     graded += 1
@@ -463,7 +463,7 @@ enum LocalImprover {
         if recipe.soundEffects {
             let effects = LocalBrain.soundEffects(in: p)
             if effects.isEmpty {
-                notes.append("there are no sound effects in your Media (sound files under 10 seconds)")
+                notes.append("素材库中没有可用的音效（时长不足 10 秒的音频文件）")
             } else {
                 func named(_ a: MediaAsset, _ words: [String]) -> Bool { words.contains { a.name.lowercased().contains($0) } }
                 let swooshes = effects.filter { named($0, ["whoosh", "swoosh", "swish", "woosh", "transition", "riser", "sweep"]) }
@@ -486,10 +486,7 @@ enum LocalImprover {
                     if spots.isEmpty {
                         judgedNone = true
                         notes.append("""
-                            Local could add your sound effects, but it doesn't see a strong moment for them: the cuts don't \
-                            change the picture much, and nothing in the shots moves suddenly. Say where you'd like them \
-                            (for example "a whoosh on every cut" or "an impact at the start"), or ask Claude or ChatGPT, \
-                            which can watch the footage
+                            当前剪切点的画面变化较小，镜头中也没有突然的动作。请指定添加音效的位置，例如在每个剪切点加呼啸声，或在开头加撞击声。也可使用 Claude 或 ChatGPT 分析画面。
                             """)
                     }
                 } else {
@@ -516,7 +513,7 @@ enum LocalImprover {
                     trackID = free.id
                 } else {
                     let id = UUID()
-                    edits.append(.change(nil, "Add audio track") { q in
+                    edits.append(.change(nil, "添加音轨") { q in
                         var t = Track(kind: .audio)
                         t.id = id
                         q.audioTracks.append(t)
@@ -549,31 +546,31 @@ enum LocalImprover {
         edits += levels
 
         if effectsPlaced == 0, recipe.soundEffects, !judgedNone, notes.isEmpty, recipe.isFocused {
-            notes.append("every cut already has a sound effect, so there was nowhere new to put one")
+            notes.append("每个剪切点都已有音效")
         }
         if edits.isEmpty, judgedNone || !notes.isEmpty {
             let text = notes.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: ". ")
             return Outcome(plan: MagicPlan(base: p, tasks: []), summary: "", notes: notes, focused: true,
-                           message: text.isEmpty ? "Your edit already looks good; nothing to change." : text + ".")
+                           message: text.isEmpty ? "剪辑已符合要求，无需调整。" : text + ".")
         }
         guard !edits.isEmpty else { return nil }
         // The length only when it was part of the job: a focused request ("only IMG_1607") just says what it did.
         var parts: [String] = focused && recipe.seconds == nil ? []
-            : [String(format: "%.1fs to %.1fs", oldEnd - firstStart, newEnd - firstStart)]
-        if effectsPlaced > 0 { parts.append("added \(effectsPlaced) sound effect\(effectsPlaced == 1 ? "" : "s") on the cuts") }
-        if !recipe.keepOnly.isEmpty { parts.append("kept only \(recipe.mediaNames.joined(separator: ", ")) (\(named) shot\(named == 1 ? "" : "s") out)") }
-        if !recipe.takeOut.isEmpty { parts.append("took out \(recipe.mediaNames.joined(separator: ", ")) (\(named) shot\(named == 1 ? "" : "s"))") }
-        if recipe.clearRest { parts.append("cleared everything else off the timeline") }
-        if repeats > 0 { parts.append("\(repeats) repeat\(repeats == 1 ? "" : "s") out") }
-        if !doubled.isEmpty, !recipe.clearRest { parts.append("\(doubled.count) doubled title\(doubled.count == 1 ? "" : "s") out") }
-        if weakOut > 0 { parts.append("\(weakOut) weak shot\(weakOut == 1 ? "" : "s") out") }
-        if trimmed > 0 { parts.append("\(trimmed) shot\(trimmed == 1 ? "" : "s") \(growing ? "lengthened" : "trimmed")") }
-        if placing != nil { parts.append("music added") } else if recipe.music == .off && songOnTimeline != nil { parts.append("music out") }
-        if snap, !musicGoes, song != nil, music != nil { parts.append("cut to the beat") }
-        if graded > 0 { parts.append(common == "none" ? "looks off" : "one look (\(common ?? ""))") }
-        if recipe.frame != .unchanged, size != nil { parts.append(recipe.frame.rawValue) }
+            : [String(format: "时长由 %.1f 秒变为 %.1f 秒", oldEnd - firstStart, newEnd - firstStart)]
+        if effectsPlaced > 0 { parts.append("已在剪切点添加 \(effectsPlaced) 个音效") }
+        if !recipe.keepOnly.isEmpty { parts.append("仅保留 \(recipe.mediaNames.joined(separator: "、"))（已移除 \(named) 个镜头）") }
+        if !recipe.takeOut.isEmpty { parts.append("已移除 \(recipe.mediaNames.joined(separator: "、"))（\(named) 个镜头）") }
+        if recipe.clearRest { parts.append("已清除时间轴上的其他内容") }
+        if repeats > 0 { parts.append("已删去 \(repeats) 个重复片段") }
+        if !doubled.isEmpty, !recipe.clearRest { parts.append("已删去 \(doubled.count) 个重复标题") }
+        if weakOut > 0 { parts.append("已删去 \(weakOut) 个效果欠佳的镜头") }
+        if trimmed > 0 { parts.append("已\(growing ? "延长" : "修剪") \(trimmed) 个镜头") }
+        if placing != nil { parts.append("已添加配乐") } else if recipe.music == .off && songOnTimeline != nil { parts.append("已移除配乐") }
+        if snap, !musicGoes, song != nil, music != nil { parts.append("已跟随音乐节拍剪辑") }
+        if graded > 0 { parts.append(common == "none" ? "已移除滤镜" : "统一滤镜（\(BuiltInLook.displayName(common ?? ""))）") }
+        if recipe.frame != .unchanged, size != nil { parts.append(recipe.frame.label) }
         if !levels.isEmpty { parts.append(levelPart(levels)) }
-        return Outcome(plan: MCPDraft.plan(base: p, edits: edits), summary: parts.joined(separator: ", "), notes: notes, focused: focused)
+        return Outcome(plan: MCPDraft.plan(base: p, edits: edits), summary: parts.joined(separator: "，"), notes: notes, focused: focused)
     }
 
     enum MomentKind { case cut, motion }

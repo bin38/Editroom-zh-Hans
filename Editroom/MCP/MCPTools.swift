@@ -54,36 +54,36 @@ enum MCPTools {
 
     static var definitions: [[String: Any]] {
         [
-            tool("get_project", "Get project", "The sequence (size, frame rate, length), tracks, and every clip with its id, track, times, source, grade, sound and transition.", readOnly: true),
-            tool("list_media", "List media", "Everything in the library: id, name, kind (video, audio, image), the folder it's in, length, size, frame rate, what it shows, whether people talk in it, and notes saved from looking at it before.", readOnly: true),
-            tool("import_media", "Import media", "Adds files to the library. A folder brings in everything in it (and in folders inside it) and stays linked: files added to it later come in too, and list_media gives each item's folder.", ["paths": ["type": "array", "items": ["type": "string"], "description": "Absolute paths of files or folders."]], required: ["paths"]),
-            tool("download_media", "Download media", "Downloads one music or sound file you found online and adds it to the library, ready for add_clip. Give the direct link to the audio file (an .mp3, .m4a or .wav), not a web page. Only for music that's free to use; say where you found it and what its licence allows, which is noted beside the file.",
+            tool("get_project", "读取项目", "The sequence (size, frame rate, length), tracks, and every clip with its id, track, times, source, grade, sound and transition.", readOnly: true),
+            tool("list_media", "浏览素材", "Everything in the library: id, name, kind (video, audio, image), the folder it's in, length, size, frame rate, what it shows, whether people talk in it, and notes saved from looking at it before.", readOnly: true),
+            tool("import_media", "导入素材", "Adds files to the library. A folder brings in everything in it (and in folders inside it) and stays linked: files added to it later come in too, and list_media gives each item's folder.", ["paths": ["type": "array", "items": ["type": "string"], "description": "Absolute paths of files or folders."]], required: ["paths"]),
+            tool("download_media", "下载素材", "Downloads one music or sound file you found online and adds it to the library, ready for add_clip. Give the direct link to the audio file (an .mp3, .m4a or .wav), not a web page. Only for music that's free to use; say where you found it and what its licence allows, which is noted beside the file.",
                  ["url": str("https link to the audio file itself."), "name": str("What to call it, like the track and artist."),
                   "source_page": str("The page you found it on."), "licence": str("What the licence says, for example \"Pixabay Content License: free to use, no attribution required\".")],
                  required: ["url", "source_page", "licence"]),
-            tool("analyze_media", "Analyze media", "For a video or photo: its best moments, scored for focus, exposure, color, faces and steadiness. For music: tempo, beats and where bars start. Done on this Mac; cached.",
+            tool("analyze_media", "分析素材", "For a video or photo: its best moments, scored for focus, exposure, color, faces and steadiness. For music: tempo, beats and where bars start. Done on this Mac; cached.",
                  ["asset_id": str("A library item's id."), "moment_length": num("Length of moments to look for, in seconds (default 2).")], required: ["asset_id"], readOnly: true),
-            tool("get_transcript", "Get transcript", "What's said in a video or sound file, heard on this Mac: its sentences and pauses with their times in the file (and each word's time if you ask). Use it for anything with people talking: to cut pauses, retakes and filler, keep sentences whole, find a moment by what's said, or put pictures over the talking. Made in the background after import; cached.",
+            tool("get_transcript", "获取转写", "What's said in a video or sound file, heard on this Mac: its sentences and pauses with their times in the file (and each word's time if you ask). Use it for anything with people talking: to cut pauses, retakes and filler, keep sentences whole, find a moment by what's said, or put pictures over the talking. Made in the background after import; cached.",
                  ["asset_id": str("A library item's id."), "words": ["type": "boolean", "description": "Also every word with its start and end (default false)."]], required: ["asset_id"], readOnly: true),
-            tool("look_at_media", "Look at media", "Shows you a library item: a photo, or frames from across a video in a grid, each marked with its time in the file. Use it to see what's in each shot before choosing.",
+            tool("look_at_media", "查看素材", "Shows you a library item: a photo, or frames from across a video in a grid, each marked with its time in the file. Use it to see what's in each shot before choosing.",
                  ["asset_id": str("A library item's id."), "frames": ["type": "integer", "description": "How many frames from across a video (default 6, at most 12)."],
                   "times": ["type": "array", "items": ["type": "number"], "description": "Or exactly which times in the file to show, in seconds (at most 12)."]],
                  required: ["asset_id"], readOnly: true),
-            tool("note_media", "Note what's in media", "Saves what you saw in a library item after looking at it, for later edits: what happens and where (times in the file), the people, the place, the light, how steady, and its best and weakest moments. Two or three short lines. list_media hands it back as \"notes\", so it needn't be looked at again. Replaces any note it had; kept on this Mac, never in the project.",
+            tool("note_media", "记录素材信息", "Saves what you saw in a library item after looking at it, for later edits: what happens and where (times in the file), the people, the place, the light, how steady, and its best and weakest moments. Two or three short lines. list_media hands it back as \"notes\", so it needn't be looked at again. Replaces any note it had; kept on this Mac, never in the project.",
                  ["asset_id": str("A library item's id."), "notes": str("What's in it, with times, like \"0-3s girl in a high chair eating noodles; 3-8s close-up, laughing at the camera, best moment 5s; bright kitchen, handheld but steady.\"")],
                  required: ["asset_id", "notes"]),
-            tool("get_frame", "Get frame", "A picture of the cut at a time (default: the playhead), 640 pixels on its longer side.", ["time": num("Seconds.")], readOnly: true),
-            tool("add_clip", "Add clip", "Drags a library item onto the timeline. A video with sound brings its audio, linked.",
+            tool("get_frame", "获取画面帧", "A picture of the cut at a time (default: the playhead), 640 pixels on its longer side.", ["time": num("Seconds.")], readOnly: true),
+            tool("add_clip", "添加片段", "Drags a library item onto the timeline. A video with sound brings its audio, linked.",
                  ["asset_id": str("A library item's id."), "start": num("Where on the timeline (default: the end of the track)."),
                   "track": str("V1, V2… for video and photos; A1, A2… for audio (default V1 or A1)."),
                   "source_start": num("Where in the file to start (default 0)."), "duration": num("How long (default: the rest of the file; 5 for a photo).")],
                  required: ["asset_id"]),
-            tool("add_title", "Add title", "Adds a text title, typed in.", ["text": str("The words."), "start": num("Default 0."), "duration": num("Default 3."), "track": str("A video track (default: one that's free there, above V1).")], required: ["text"]),
-            tool("move_clip", "Move clip", "Moves a clip (and anything linked to it) in time, and optionally to another track of the same kind.", ["clip_id": str("A clip's id."), "start": num("New start."), "track": str("Optional new track.")], required: ["clip_id", "start"]),
-            tool("trim_clip", "Trim clip", "Moves a clip's start and/or end edge on the timeline (and its linked clip's). The source moves with the start edge.", ["clip_id": str("A clip's id."), "start": num("New start edge."), "end": num("New end edge.")], required: ["clip_id"]),
-            tool("set_speed", "Set speed", "Speeds a clip (and its linked sound) up or slows it down, keeping the same part of the file: 4 plays four times as fast and a quarter as long (a timelapse), 0.5 is slow motion. Clips after it on the track move to stay butted up.",
+            tool("add_title", "添加标题", "Adds a text title, typed in.", ["text": str("The words."), "start": num("Default 0."), "duration": num("Default 3."), "track": str("A video track (default: one that's free there, above V1).")], required: ["text"]),
+            tool("move_clip", "移动片段", "Moves a clip (and anything linked to it) in time, and optionally to another track of the same kind.", ["clip_id": str("A clip's id."), "start": num("New start."), "track": str("Optional new track.")], required: ["clip_id", "start"]),
+            tool("trim_clip", "修剪片段", "Moves a clip's start and/or end edge on the timeline (and its linked clip's). The source moves with the start edge.", ["clip_id": str("A clip's id."), "start": num("New start edge."), "end": num("New end edge.")], required: ["clip_id"]),
+            tool("set_speed", "设置速度", "Speeds a clip (and its linked sound) up or slows it down, keeping the same part of the file: 4 plays four times as fast and a quarter as long (a timelapse), 0.5 is slow motion. Clips after it on the track move to stay butted up.",
                  ["clip_id": str("A clip's id."), "speed": num("0.05...100; 1 is normal.")], required: ["clip_id", "speed"]),
-            tool("set_speed_ramp", "Set speed ramp", "A speed ramp on a clip (and its linked sound): it plays at `around` speed, eases into `speed` for the part of the file from `from` to `to`, then eases back. For a slow-motion moment (speed 0.25, around 1), fast-normal-fast B-roll (speed 1, around 4), or ramping into a cut (`to` left out, `speed` 4: it eases up toward the clip's end). Times are seconds in the file, like source_start. The clip's length changes; clips after it on the track move to stay butted up. remove: true takes a clip's ramp away.",
+            tool("set_speed_ramp", "设置变速曲线", "A speed ramp on a clip (and its linked sound): it plays at `around` speed, eases into `speed` for the part of the file from `from` to `to`, then eases back. For a slow-motion moment (speed 0.25, around 1), fast-normal-fast B-roll (speed 1, around 4), or ramping into a cut (`to` left out, `speed` 4: it eases up toward the clip's end). Times are seconds in the file, like source_start. The clip's length changes; clips after it on the track move to stay butted up. remove: true takes a clip's ramp away.",
                  ["clip_id": str("A clip's id."), "speed": num("The speed from `from` to `to`, 0.05...100 (1 is normal)."),
                   "from": num("Seconds in the file where it reaches `speed` (default: the clip's start, so no ease in)."),
                   "to": num("Seconds in the file where it starts easing back (default: the clip's end, so no ease out)."),
@@ -91,7 +91,7 @@ enum MCPTools {
                   "around": num("The speed before and after (default 1)."),
                   "remove": ["type": "boolean", "description": "Take the clip's ramp away (its speed stays)."]],
                  required: ["clip_id"]),
-            tool("set_captions", "Set captions", "Captions from what's said: a caption track above the video shows the words of each captioned clip in short phrases, timed to the speech, and follows every trim and move of those clips. Give clip_ids to caption those clips' speech (a video's sound is its linked audio clip); with none, every clip of people talking is captioned (sound from video files and voiceover tracks, not music). Also sets the captions' style, and with edit fixes captions: a misheard word, a name spelled right, or a caption taken out. remove: true takes captions off clip_ids, or removes the caption track with none. Returns the captions.",
+            tool("set_captions", "设置字幕", "Captions from what's said: a caption track above the video shows the words of each captioned clip in short phrases, timed to the speech, and follows every trim and move of those clips. Give clip_ids to caption those clips' speech (a video's sound is its linked audio clip); with none, every clip of people talking is captioned (sound from video files and voiceover tracks, not music). Also sets the captions' style, and with edit fixes captions: a misheard word, a name spelled right, or a caption taken out. remove: true takes captions off clip_ids, or removes the caption track with none. Returns the captions.",
                  ["clip_ids": ["type": "array", "items": ["type": "string"], "description": "Clips whose speech to caption (or un-caption with remove)."],
                   "remove": ["type": "boolean", "description": "Take captions off instead."],
                   "size": num("Text size, 28...140 (default 64)."),
@@ -102,9 +102,9 @@ enum MCPTools {
                            "items": ["type": "object", "properties": ["at": ["type": "number", "description": "Timeline seconds inside the caption."],
                                                                      "text": ["type": "string", "description": "What it should say."]],
                                      "required": ["at", "text"]]]]),
-            tool("split_clip", "Split clip", "Cuts a clip (and its linked clip) in two with the blade. Returns the new right-hand pieces.", ["clip_id": str("A clip's id."), "at": num("Timeline time inside the clip.")], required: ["clip_id", "at"]),
-            tool("delete_clips", "Delete clips", "Deletes clips and anything linked to them.", ["clip_ids": ["type": "array", "items": ["type": "string"]], "ripple": ["type": "boolean", "description": "Close the gap left behind (default false)."]], required: ["clip_ids"]),
-            tool("set_grade", "Color", "The Color effect (look, exposure, contrast, saturation, temperature, wheels) for video and photo clips; titles and solids have their own color. Leave out what shouldn't change.",
+            tool("split_clip", "分割片段", "Cuts a clip (and its linked clip) in two with the blade. Returns the new right-hand pieces.", ["clip_id": str("A clip's id."), "at": num("Timeline time inside the clip.")], required: ["clip_id", "at"]),
+            tool("delete_clips", "删除片段", "Deletes clips and anything linked to them.", ["clip_ids": ["type": "array", "items": ["type": "string"]], "ripple": ["type": "boolean", "description": "Close the gap left behind (default false)."]], required: ["clip_ids"]),
+            tool("set_grade", "调色", "The Color effect (look, exposure, contrast, saturation, temperature, wheels) for video and photo clips; titles and solids have their own color. Leave out what shouldn't change.",
                  ["clip_ids": ["type": "array", "items": ["type": "string"]], "look": str("A look from list_looks, a .cube file path, or \"none\"."),
                   "look_intensity": num("0...1."), "exposure": num("Stops, -2...2."), "contrast": num("-50...50."), "saturation": num("-100...100."),
                   "temperature": num("-50...50, negative is cooler."), "tint": num("-50...50, positive is toward magenta."),
@@ -112,16 +112,16 @@ enum MCPTools {
                   "midtones_level": num("Brightness of the middle tones, -100...100, like gamma."),
                   "highlights_level": num("Brightness of the brights, -100...100: pull them down (negative) or push them up."),
                   "enabled": ["type": "boolean", "description": "false switches the grade off without losing it (not shown or exported); true switches it back on."]], required: ["clip_ids"]),
-            tool("list_looks", "List looks", "The built-in looks for set_grade.", readOnly: true),
-            tool("set_audio", "Set level and fades", "A clip's sound level, and its fades: a sound clip's fade its sound, a video, photo, title or solid's fade its picture (in from black, out to black).", ["clip_id": str("A clip's id."), "gain_db": num("Sound level in dB, -60...12."), "fade_in": num("Seconds."), "fade_out": num("Seconds.")], required: ["clip_id"]),
-            tool("set_transition", "Set transition", "A transition into a clip from the clip that ends where it starts on the same track.", ["clip_id": str("The later clip's id."), "kind": ["type": "string", "enum": ["dissolve", "dipToBlack", "wipe", "none"]], "duration": num("Seconds (default 0.5).")], required: ["clip_id", "kind"]),
-            tool("add_track", "Add track", "Adds an empty track on top of the others of its kind.", ["kind": ["type": "string", "enum": ["video", "audio"]]], required: ["kind"]),
-            tool("set_sequence", "Set sequence", "The frame size, frame rate and dynamic range of the cut.", ["width": ["type": "integer"], "height": ["type": "integer"], "fps": num("23.976, 24, 25, 29.97, 30, 50, 59.94, 60, 100, 119.88 or 120."),
+            tool("list_looks", "浏览滤镜", "The built-in looks for set_grade.", readOnly: true),
+            tool("set_audio", "设置音量及淡入淡出", "A clip's sound level, and its fades: a sound clip's fade its sound, a video, photo, title or solid's fade its picture (in from black, out to black).", ["clip_id": str("A clip's id."), "gain_db": num("Sound level in dB, -60...12."), "fade_in": num("Seconds."), "fade_out": num("Seconds.")], required: ["clip_id"]),
+            tool("set_transition", "设置转场", "A transition into a clip from the clip that ends where it starts on the same track.", ["clip_id": str("The later clip's id."), "kind": ["type": "string", "enum": ["dissolve", "dipToBlack", "wipe", "none"]], "duration": num("Seconds (default 0.5).")], required: ["clip_id", "kind"]),
+            tool("add_track", "添加轨道", "Adds an empty track on top of the others of its kind.", ["kind": ["type": "string", "enum": ["video", "audio"]]], required: ["kind"]),
+            tool("set_sequence", "设置序列", "The frame size, frame rate and dynamic range of the cut.", ["width": ["type": "integer"], "height": ["type": "integer"], "fps": num("23.976, 24, 25, 29.97, 30, 50, 59.94, 60, 100, 119.88 or 120."),
                  "hdr": ["type": "boolean", "description": "true: HDR (HLG): HDR footage keeps its highlights in the viewer and the export (10-bit HEVC); false: SDR (Rec.709)."]]),
-            tool("playback", "Playback", "Play, pause or move the playhead.", ["action": ["type": "string", "enum": ["play", "pause", "seek"]], "time": num("For seek.")], required: ["action"]),
-            tool("history", "Undo or redo", "Undoes or redoes the last change (each tool call is one change).", ["action": ["type": "string", "enum": ["undo", "redo"]]], required: ["action"]),
-            tool("auto_edit", "Auto edit", "Builds a whole cut from the library on its own: best moments, cut to the beat of a song if there is one, titled. Replaces what's on the timeline (one undo brings it back)."),
-            tool("save_project", "Save project", "Saves the project to its file. A project that's never been saved has to be saved by the person."),
+            tool("playback", "控制播放", "Play, pause or move the playhead.", ["action": ["type": "string", "enum": ["play", "pause", "seek"]], "time": num("For seek.")], required: ["action"]),
+            tool("history", "撤销或重做", "Undoes or redoes the last change (each tool call is one change).", ["action": ["type": "string", "enum": ["undo", "redo"]]], required: ["action"]),
+            tool("auto_edit", "自动剪辑", "Builds a whole cut from the library on its own: best moments, cut to the beat of a song if there is one, titled. Replaces what's on the timeline (one undo brings it back)."),
+            tool("save_project", "保存项目", "Saves the project to its file. A project that's never been saved has to be saved by the person."),
         ] + moreDefinitions
     }
 
@@ -353,7 +353,7 @@ enum MCPTools {
             guard c.playsSource else { throw MCPToolError("Only video and sound clips have a speed.") }
             let speed = try numArg(args, "speed").clamped(to: 0.05...100)
             let ids = p.unlocked(p.linked([c.id]))
-            let label = speed >= 1 ? String(format: "Speed ×%g", speed) : String(format: "Slow ×%g", speed)
+            let label = speed >= 1 ? String(format: "速度 ×%g", speed) : String(format: "慢速 ×%g", speed)
             try await perform([.change(c.id, label) { proj in proj.setSpeed(ids: ids, speed: speed) }], model, who, draft)
             return json(clipsJSON(Array(ids), now()))
 
@@ -363,7 +363,7 @@ enum MCPTools {
             if !(args["clip_ids"] as? [String] ?? []).isEmpty, given.isEmpty { throw MCPToolError("clip_ids aren't clip ids from get_project.") }
             if args["remove"] as? Bool == true {
                 let targets = p.captionTargets(given)
-                try await perform([.change(targets.first, given.isEmpty ? "No captions" : "Remove captions") { proj in
+                try await perform([.change(targets.first, given.isEmpty ? "移除字幕" : "移除字幕") { proj in
                     if given.isEmpty { proj.removeCaptionTrack() } else { proj.removeCaptions(targets) }
                 }], model, who, draft)
                 return json(["captions": captionsJSON(draft?.project ?? model.project, model)])
@@ -396,7 +396,7 @@ enum MCPTools {
             let size = number("size").map { $0.clamped(to: CaptionStyle.sizeRange) }
             let position = number("position").map { $0.clamped(to: 0.1...0.95) }
             let highlight = args["highlight"] as? Bool, hidden = args["hidden"] as? Bool
-            try await perform([.change(targets.first, "Captions") { proj in
+            try await perform([.change(targets.first, "字幕") { proj in
                 proj.addCaptions(targets)
                 if let size { proj.captions?.style.size = size }
                 if let position { proj.captions?.style.y = position }
@@ -412,7 +412,7 @@ enum MCPTools {
             let ids = p.unlocked(p.linked([c.id]))
             func number(_ k: String) -> Double? { (args[k] as? Double) ?? (args[k] as? Int).map(Double.init) }
             if args["remove"] as? Bool == true {
-                try await perform([.change(c.id, "No ramp") { proj in proj.retime(ids: ids) { $0.ramp = nil } }], model, who, draft)
+                try await perform([.change(c.id, "移除变速曲线") { proj in proj.retime(ids: ids) { $0.ramp = nil } }], model, who, draft)
                 return json(clipsJSON(Array(ids), now()))
             }
             guard let speed = number("speed")?.clamped(to: 0.05...100) else { throw MCPToolError("speed is needed (or remove: true).") }
@@ -427,7 +427,7 @@ enum MCPTools {
             if let from, from > s0 + 1e-3 { points.0 = f(from - ease); points.1 = f(from) }
             if let to, to < s1 - 1e-3 { points.2 = f(to); points.3 = f(to + ease) }
             if points.1 - points.0 < 0.001, points.3 - points.2 < 0.001 { throw MCPToolError("That ramp would sit outside the clip: from and to should be inside its part of the file (\(String(format: "%.2f", s0))–\(String(format: "%.2f", s1))s).") }
-            let label = speed < around ? "Slow-mo ramp" : "Speed ramp"
+            let label = speed < around ? "渐变慢动作" : "变速曲线"
             try await perform([.change(c.id, label) { proj in
                 proj.setRamp(ids: ids, speed: speed, points: points, start: around, end: around)
             }], model, who, draft)
@@ -465,7 +465,7 @@ enum MCPTools {
                 }
                 if let look = args["look"] as? String {
                     if look.lowercased() == "none" {
-                        edits.append(.change(id, "No look") { proj in
+                        edits.append(.change(id, "移除滤镜") { proj in
                             if let i = proj.index(of: id) { var g = proj.clips[i].grade ?? ColorGrade(); g.look = nil; proj.clips[i].grade = g.isNeutral ? nil : g }
                         })
                     } else {
@@ -490,7 +490,7 @@ enum MCPTools {
                 let lows = args["shadows_level"] as? Double, mids = args["midtones_level"] as? Double, highs = args["highlights_level"] as? Double
                 let enabled = args["enabled"] as? Bool
                 if intensity != nil || temp != nil || tint != nil || lows != nil || mids != nil || highs != nil || enabled != nil {
-                    edits.append(.change(id, "Color") { proj in
+                    edits.append(.change(id, "颜色") { proj in
                         guard let i = proj.index(of: id) else { return }
                         var g = proj.clips[i].grade ?? ColorGrade()
                         if let intensity { g.lookIntensity = intensity.clamped(to: 0...1) }
@@ -522,7 +522,7 @@ enum MCPTools {
             let c = try clipArg(args, p)
             let kindName = args["kind"] as? String ?? "dissolve"
             if kindName == "none" {
-                try await perform([.change(c.id, "No transition") { proj in if let i = proj.index(of: c.id) { proj.clips[i].transitionIn = nil } }], model, who, draft)
+                try await perform([.change(c.id, "移除转场") { proj in if let i = proj.index(of: c.id) { proj.clips[i].transitionIn = nil } }], model, who, draft)
             } else {
                 guard let kind = TransitionKind(rawValue: kindName) else { throw MCPToolError("kind is dissolve, dipToBlack, wipe or none.") }
                 guard p.clips.contains(where: { $0.trackID == c.trackID && $0.id != c.id && abs($0.end - c.start) < 1e-3 }) else {
@@ -548,7 +548,7 @@ enum MCPTools {
             let fps = (args["fps"] as? Double).map(EditorModel.standardFPS)
             let hdr = args["hdr"] as? Bool
             if let draft {
-                draft.apply([.change(nil, "Sequence") { proj in
+                draft.apply([.change(nil, "序列") { proj in
                     if let size { proj.width = size.0; proj.height = size.1 }
                     if let fps { proj.fps = fps }
                     if let hdr { proj.hdr = hdr ? true : nil }
@@ -857,7 +857,7 @@ enum MCPTools {
 
     /// A new empty track with a known id, so the same edit makes the same track when it's played back.
     private static func addTrackEdit(_ kind: TrackKind, id: UUID) -> MagicEdit {
-        .change(nil, kind == .video ? "Add video track" : "Add audio track") { proj in
+        .change(nil, kind == .video ? "添加视频轨" : "添加音轨") { proj in
             var t = Track(kind: kind)
             t.id = id
             if kind == .video { proj.videoTracks.append(t) } else { proj.audioTracks.append(t) }
@@ -904,7 +904,7 @@ enum MCPTools {
 extension MCPTools {
     static var moreDefinitions: [[String: Any]] {
         [
-            tool("export", "Export", "Exports the cut to a file, in the background (export_status says how it's going, or set wait). Saved in the folder the person last exported to (else beside the project, else Movies); never over an existing file. Not available while making a Magic edit.",
+            tool("export", "导出", "Exports the cut to a file, in the background (export_status says how it's going, or set wait). Saved in the folder the person last exported to (else beside the project, else Movies); never over an existing file. Not available while making a Magic edit.",
                  ["name": str("File name, without extension (default: the project's)."),
                   "format": ["type": "string", "enum": ["video", "audio"], "description": "An MP4, or a WAV of the sound (default video)."],
                   "shape": ["type": "string", "enum": ["original", "vertical", "square", "portrait"], "description": "original is the sequence's own shape; vertical 9:16, square 1:1 and portrait 4:5 crop it."],
@@ -916,16 +916,16 @@ extension MCPTools {
                   "reframe_x": num("For a crop: which part to keep, 0 (left) to 1 (right). Default 0.5."),
                   "reframe_y": num("For a crop: 0 (top) to 1 (bottom). Default 0.5."),
                   "wait": ["type": "boolean", "description": "Wait until it's done (up to about 4 minutes) instead of returning straight away."]]),
-            tool("export_status", "Export status", "Exports started from Editroom (by anyone): their files and whether they're waiting, running, done or failed.", readOnly: true),
-            tool("search_media", "Search media", "Finds library items by what they show (people, places, things: \"beach\", \"dog\", \"car at night\") and/or what's said in them, with the times in each file. Much quicker than looking at or transcribing each one. Seen and heard on this Mac in the background after import, so a new file may not be searchable yet.",
+            tool("export_status", "查询导出状态", "Exports started from Editroom (by anyone): their files and whether they're waiting, running, done or failed.", readOnly: true),
+            tool("search_media", "搜索素材", "Finds library items by what they show (people, places, things: \"beach\", \"dog\", \"car at night\") and/or what's said in them, with the times in each file. Much quicker than looking at or transcribing each one. Seen and heard on this Mac in the background after import, so a new file may not be searchable yet.",
                  ["shows": str("Words for what's in the shot; every word has to match."), "said": str("Words someone says, in order.")], readOnly: true),
-            tool("set_marker", "Set marker", "Adds a marker on the timeline, or changes one (give marker_id, from get_project). Use markers when asked to mark moments (beats, highlights, places to cut).",
+            tool("set_marker", "设置标记", "Adds a marker on the timeline, or changes one (give marker_id, from get_project). Use markers when asked to mark moments (beats, highlights, places to cut).",
                  ["marker_id": str("To change an existing marker."), "time": num("Timeline seconds (needed for a new marker)."), "name": str("What to call it."),
                   "color": ["type": "string", "enum": Marker.Tint.allCases.map(\.rawValue)]]),
-            tool("delete_markers", "Delete markers", "Removes markers.", ["marker_ids": ["type": "array", "items": ["type": "string"]], "all": ["type": "boolean", "description": "Remove every marker."]]),
-            tool("set_in_out", "Set in and out", "The in/out range: what Loop plays and what export can be limited to (range_only).",
+            tool("delete_markers", "删除标记", "Removes markers.", ["marker_ids": ["type": "array", "items": ["type": "string"]], "all": ["type": "boolean", "description": "Remove every marker."]]),
+            tool("set_in_out", "设置入点和出点", "The in/out range: what Loop plays and what export can be limited to (range_only).",
                  ["in": num("Timeline seconds."), "out": num("Timeline seconds."), "clear": ["type": "boolean", "description": "Remove the range."]]),
-            tool("set_effects", "Hue/saturation, levels, mask, green screen and voice isolation",
+            tool("set_effects", "设置画面及人声效果",
                  "Effects on a video, photo or solid, and Voice Isolation on sound. voice_isolation (a sound clip, or a video's linked sound): as Final Cut's, keeps the voice and takes out everything else (noise, room, music); amount (0...100, default 100: all of it out); it's made in the background the first time. hue_saturation (video and photos): Photoshop's Hue/Saturation, for all colors (range master) or one range of them. levels (video and photos): black and white points, 0...255. mask: a rectangle on the clip's picture (before set_transform moves and scales it, so it goes with it), corners 100 for fully round (a circle when square), a shadow under it; a rounded mask with a shadow plus a smaller scale makes a picture-in-picture. green_screen: takes the green (or blue) screen out of the picture, showing what's on the tracks below. Give an object to add or change one (leave out what shouldn't change); {\"remove\": true} takes it off.",
                  ["clip_id": str("A video, photo or solid clip's id."),
                   "hue_saturation": ["type": "object", "description": "remove (true takes it off), on (boolean), range (master, reds, yellows, greens, cyans, blues or magentas; default master), hue (degrees, -180...180), saturation (-100...100), lightness (-100...100). Each range keeps its own values."],
@@ -934,7 +934,7 @@ extension MCPTools {
                   "green_screen": ["type": "object", "description": "remove (true takes it off), on (boolean), screen (green or blue), threshold (0...100, how much goes; default 40), feather (0...100, how soft the edge; default 10)."],
                   "voice_isolation": ["type": "object", "description": "remove (true takes it off), on (boolean), amount (0...100: how much of everything but the voice is taken out; default 100)."]],
                  required: ["clip_id"]),
-            tool("set_transform", "Position, scale and zoom", "Moves and scales a video, photo or solid in the frame, for reframing (keeping a subject in a vertical crop, a picture-in-picture). With zoom, it animates over the clip between the full frame and this scale and framing: pushing in on a moment, or following the action in a screen recording. A title's place is set with set_title_style.",
+            tool("set_transform", "设置位置与缩放", "Moves and scales a video, photo or solid in the frame, for reframing (keeping a subject in a vertical crop, a picture-in-picture). With zoom, it animates over the clip between the full frame and this scale and framing: pushing in on a moment, or following the action in a screen recording. A title's place is set with set_title_style.",
                  ["clip_id": str("A clip's id."), "scale": num("1 fits the frame; 2 is twice as big (0.05...10). With zoom, how far in it goes (default 2)."),
                   "x": num("Offset of its centre across, as a fraction of the frame's width (0 is centred, 0.5 is the right edge)."),
                   "y": num("Offset down, as a fraction of the frame's height (0 is centred, positive is lower)."),
@@ -959,7 +959,7 @@ extension MCPTools {
                   "y_smooth": ["type": "boolean", "description": "Eased Y move (default true), or false for constant-speed linear motion."],
                   "reset": ["type": "boolean", "description": "Back to fitted and centred, with no zoom or position animation."]],
                  required: ["clip_id"]),
-            tool("set_title_style", "Title style", "A title's words and look. Leave out what shouldn't change.",
+            tool("set_title_style", "设置标题样式", "A title's words and look. Leave out what shouldn't change.",
                  ["clip_id": str("A title clip's id."), "text": str("The words."), "font": str("A font family installed on this Mac, or \"System\"."),
                   "size": num("Points, for a 1080-pixel-tall frame (12...600; default 110)."), "bold": ["type": "boolean"],
                   "color": str("Hex, like #FFFFFF."), "x": num("Its centre across, 0 (left) to 1 (right)."), "y": num("Its centre down, 0 (top) to 1 (bottom)."),
@@ -972,20 +972,20 @@ extension MCPTools {
                   "shadow_blur": num("Softness in points, for a 1080-pixel-tall frame (0...60; default 14; turns the shadow on)."),
                   "shadow_distance": num("How far down, in points for a 1080-pixel-tall frame (0...60; default 5; turns the shadow on).")],
                  required: ["clip_id"]),
-            tool("freeze_frame", "Freeze frame", "Holds one frame of a video clip: the clip is cut there, the held frame goes in, and what follows on its tracks moves along to make room.",
+            tool("freeze_frame", "定格", "Holds one frame of a video clip: the clip is cut there, the held frame goes in, and what follows on its tracks moves along to make room.",
                  ["clip_id": str("A video clip's id."), "at": num("Timeline time inside the clip (default: its middle)."), "seconds": num("How long to hold (default 2).")],
                  required: ["clip_id"]),
-            tool("reverse_clip", "Reverse", "Plays a clip (and its linked sound) backwards; again plays it forwards.", ["clip_id": str("A clip's id.")], required: ["clip_id"]),
-            tool("detach_audio", "Detach audio", "Unlinks a video from its sound, so each can be moved, trimmed or deleted on its own.", ["clip_id": str("The video's or its sound's id.")], required: ["clip_id"]),
-            tool("duplicate_clip", "Duplicate clip", "Copies a clip (and anything linked to it) to another time.",
+            tool("reverse_clip", "倒放", "Plays a clip (and its linked sound) backwards; again plays it forwards.", ["clip_id": str("A clip's id.")], required: ["clip_id"]),
+            tool("detach_audio", "分离音频", "Unlinks a video from its sound, so each can be moved, trimmed or deleted on its own.", ["clip_id": str("The video's or its sound's id.")], required: ["clip_id"]),
+            tool("duplicate_clip", "复制片段", "Copies a clip (and anything linked to it) to another time.",
                  ["clip_id": str("A clip's id."), "start": num("Where the copy starts (default: straight after the clip).")], required: ["clip_id"]),
-            tool("set_track", "Set track", "A track's switches and level.",
+            tool("set_track", "设置轨道", "A track's switches and level.",
                  ["track": str("V1, V2… or A1, A2…"), "hidden": ["type": "boolean", "description": "Video tracks."], "muted": ["type": "boolean", "description": "Audio tracks."],
                   "solo": ["type": "boolean", "description": "Audio tracks."], "locked": ["type": "boolean"], "gain_db": num("Audio tracks, -60...12.")],
                  required: ["track"]),
-            tool("add_solid", "Add solid", "Adds a solid color (a background, a flash, a color card).",
+            tool("add_solid", "添加纯色片段", "Adds a solid color (a background, a flash, a color card).",
                  ["color": str("Hex, like #000000 (default black)."), "start": num("Default 0."), "duration": num("Default 3."), "track": str("A video track (default: one that's free there).")]),
-            tool("set_solid_color", "Solid color", "Changes a solid's color.", ["clip_id": str("A solid's id."), "color": str("Hex, like #1A1A1A.")], required: ["clip_id", "color"]),
+            tool("set_solid_color", "设置纯色", "Changes a solid's color.", ["clip_id": str("A solid's id."), "color": str("Hex, like #1A1A1A.")], required: ["clip_id", "color"]),
         ]
     }
 
@@ -1143,7 +1143,7 @@ extension MCPTools {
             if let s = args["marker_id"] as? String {
                 guard let m = p.markerList.first(where: { $0.id.uuidString == s.uppercased() }) else { throw MCPToolError("No marker \(s); get_project lists them.") }
                 id = m.id
-                try await perform([.change(nil, "Marker") { q in
+                try await perform([.change(nil, "标记") { q in
                     guard let i = q.markers?.firstIndex(where: { $0.id == m.id }) else { return }
                     if let time { q.markers![i].time = time }
                     if let label { q.markers![i].name = label }
@@ -1151,8 +1151,8 @@ extension MCPTools {
                 }], model, who, draft)
             } else {
                 guard let time else { throw MCPToolError("time is needed for a new marker.") }
-                let m = Marker(id: id, time: time, name: label ?? "Marker \((p.markers?.count ?? 0) + 1)", tint: tint ?? .yellow)
-                try await perform([.change(nil, "Marker") { q in q.markers = (q.markers ?? []) + [m] }], model, who, draft)
+                let m = Marker(id: id, time: time, name: label ?? "标记 \((p.markers?.count ?? 0) + 1)", tint: tint ?? .yellow)
+                try await perform([.change(nil, "标记") { q in q.markers = (q.markers ?? []) + [m] }], model, who, draft)
             }
             guard let m = now().markerList.first(where: { $0.id == id }) else { throw MCPToolError("The marker didn't stick.") }
             return json(["id": m.id.uuidString, "time": round3(m.time), "name": m.name, "color": m.tint.rawValue])
@@ -1161,7 +1161,7 @@ extension MCPTools {
             let ids: Set<UUID> = args["all"] as? Bool == true ? Set(p.markerList.map(\.id))
                 : Set(((args["marker_ids"] as? [String]) ?? []).compactMap { UUID(uuidString: $0) })
             guard !ids.isEmpty else { throw MCPToolError("Give marker_ids, or all: true.") }
-            try await perform([.change(nil, "Markers") { q in
+            try await perform([.change(nil, "标记") { q in
                 q.markers?.removeAll { ids.contains($0.id) }
                 if q.markers?.isEmpty == true { q.markers = nil }
             }], model, who, draft)
@@ -1169,14 +1169,14 @@ extension MCPTools {
 
         case "set_in_out":
             if args["clear"] as? Bool == true {
-                try await perform([.change(nil, "Clear in/out") { q in q.inPoint = nil; q.outPoint = nil }], model, who, draft)
+                try await perform([.change(nil, "清除入点和出点") { q in q.inPoint = nil; q.outPoint = nil }], model, who, draft)
                 return text("No in/out range.")
             }
             let i = double(args["in"]).map { p.snapFrame(max(0, $0)) }
             let o = double(args["out"]).map { p.snapFrame(max(0, $0)) }
             guard i != nil || o != nil else { throw MCPToolError("Give in and/or out, or clear: true.") }
             if let i, let o, o <= i { throw MCPToolError("out has to be after in.") }
-            try await perform([.change(nil, "In/out") { q in
+            try await perform([.change(nil, "入点与出点") { q in
                 if let i { q.inPoint = i; if let out = q.outPoint, out <= i { q.outPoint = nil } }
                 if let o { q.outPoint = o; if let inn = q.inPoint, inn >= o { q.inPoint = nil } }
             }], model, who, draft)
@@ -1200,7 +1200,7 @@ extension MCPTools {
                         e = v
                     }
                     let value = e
-                    enhanceEdits.append(.change(snd.id, "Voice Isolation") { q in if let i = q.index(of: snd.id) { q.clips[i].voiceIsolation = value } })
+                    enhanceEdits.append(.change(snd.id, "人声分离") { q in if let i = q.index(of: snd.id) { q.clips[i].voiceIsolation = value } })
                 }
             }
             if c.kind == .audio {
@@ -1256,7 +1256,7 @@ extension MCPTools {
                 levels = v
             }
             let (m, k, s, hs, lv) = (mask, key, shadow, hueSat, levels)
-            try await perform([.change(c.id, "Effects") { q in
+            try await perform([.change(c.id, "效果") { q in
                 guard let i = q.index(of: c.id) else { return }
                 q.clips[i].mask = m
                 q.clips[i].greenScreen = k
@@ -1375,7 +1375,7 @@ extension MCPTools {
             tf.yMove = try parseAxisMove(prefix: "y", focusKey: "from_focus_y", existing: tf.yMove)
             tf.clampOffsets()
             let set = tf
-            try await perform([.change(c.id, "Transform") { q in if let i = q.index(of: c.id) { q.clips[i].transform = set.isIdentity ? nil : set } }], model, who, draft)
+            try await perform([.change(c.id, "变换") { q in if let i = q.index(of: c.id) { q.clips[i].transform = set.isIdentity ? nil : set } }], model, who, draft)
             return json(clipsJSON([c.id], now()))
 
         case "set_title_style":
@@ -1410,7 +1410,7 @@ extension MCPTools {
             }
             var edits: [MagicEdit] = []
             if let words { edits.append(.type(c.id, words)) }
-            edits.append(.change(c.id, "Title style") { q in
+            edits.append(.change(c.id, "标题样式") { q in
                 guard let i = q.index(of: c.id) else { return }
                 if let font { q.clips[i].text.fontName = font }
                 if let color { q.clips[i].text.color = color }
@@ -1447,7 +1447,7 @@ extension MCPTools {
             var source = c.sourceTime(at: t)
             if c.playsBackwards, let length = p.asset(c.assetID)?.duration { source = max(0, length - source - 0.001) }
             let made = UUID()
-            try await perform([.change(c.id, "Freeze") { q in
+            try await perform([.change(c.id, "定格") { q in
                 let group = q.linked([c.id])
                 _ = q.split(ids: group, at: t)
                 let tracks = Set(q.clips.filter { group.contains($0.id) }.map(\.trackID))
@@ -1472,7 +1472,7 @@ extension MCPTools {
             for m in p.clips where group.contains(m.id) && m.kind == .audio && backwards {
                 if let id = m.assetID { model.media.prepareReversedAudio(id) }
             }
-            try await perform([.change(c.id, backwards ? "Reverse" : "Forwards") { q in
+            try await perform([.change(c.id, backwards ? "倒放" : "正放") { q in
                 for i in q.clips.indices where group.contains(q.clips[i].id) && q.clips[i].playsSource && q.clips[i].reversedFrom == nil {
                     guard let length = q.asset(q.clips[i].assetID)?.duration else { continue }
                     let m = q.clips[i]
@@ -1487,7 +1487,7 @@ extension MCPTools {
             let c = try clipArg(args, p)
             guard c.linkID != nil else { throw MCPToolError("That clip isn't linked to anything.") }
             let group = p.linked([c.id])
-            try await perform([.change(c.id, "Detach") { q in q.unlink(ids: group) }], model, who, draft)
+            try await perform([.change(c.id, "分离") { q in q.unlink(ids: group) }], model, who, draft)
             return json(clipsJSON(Array(group), now()))
 
         case "duplicate_clip":
@@ -1518,7 +1518,7 @@ extension MCPTools {
             guard hidden != nil || muted != nil || solo != nil || locked != nil || gain != nil else {
                 throw MCPToolError("Give hidden, muted, solo, locked or gain_db.")
             }
-            try await perform([.change(nil, "Track") { q in
+            try await perform([.change(nil, "轨道") { q in
                 func edit(_ t: inout Track) {
                     if let hidden { t.hidden = hidden }
                     if let muted { t.muted = muted }
@@ -1556,7 +1556,7 @@ extension MCPTools {
             let c = try clipArg(args, p)
             guard c.kind == .solid else { throw MCPToolError("That clip isn't a solid.") }
             guard let color = try colorArg(args["color"]) else { throw MCPToolError("color is needed, like #000000.") }
-            try await perform([.change(c.id, "Color") { q in if let i = q.index(of: c.id) { q.clips[i].color = color } }], model, who, draft)
+            try await perform([.change(c.id, "颜色") { q in if let i = q.index(of: c.id) { q.clips[i].color = color } }], model, who, draft)
             return json(clipsJSON([c.id], now()))
 
         default:

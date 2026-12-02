@@ -260,8 +260,10 @@ private struct MaskHandles: View {
 
     /// A point in the mask's own frame (unturned, from its centre, in viewer points at the picture's size) where it shows.
     private func local(_ lx: CGFloat, _ ly: CGFloat) -> CGPoint {
-        let a = mask.rotation * .pi / 180
-        let rx = lx * cos(a) - ly * sin(a), ry = lx * sin(a) + ly * cos(a)
+        let angle = CGFloat(mask.rotation) * CGFloat.pi / 180
+        let cosine: CGFloat = cos(angle), sine: CGFloat = sin(angle)
+        let rx = lx * cosine - ly * sine
+        let ry = lx * sine + ly * cosine
         let c = view(mask.x, mask.y), s = placed.scale
         return CGPoint(x: c.x + rx * s, y: c.y + ry * s)
     }
@@ -293,10 +295,12 @@ private struct MaskHandles: View {
     /// An edge dragged: the mask grows or shrinks across that way (both edges, from its middle).
     private func resize(_ d: CGSize, dx: CGFloat, dy: CGFloat) {
         guard let s = start else { return }
-        let a = s.rotation * .pi / 180, k = placed.scale
+        let angle = CGFloat(s.rotation) * CGFloat.pi / 180
+        let cosine: CGFloat = cos(angle), sine: CGFloat = sin(angle)
+        let k = placed.scale
         // The drag in the mask's own (unturned) frame.
-        let lx = (d.width * cos(a) + d.height * sin(a)) / k
-        let ly = (-d.width * sin(a) + d.height * cos(a)) / k
+        let lx = (d.width * cosine + d.height * sine) / k
+        let ly = (-d.width * sine + d.height * cosine) / k
         // Within 6 points on screen of a square, it's a square (so 100% corners makes a circle).
         set {
             if dx != 0 {
@@ -359,7 +363,7 @@ struct TransportBar: View {
     let meters: MeterState
     @Binding var zoom: Double?
 
-    private static let zooms: [(String, Double?)] = [("Fit", nil), ("25%", 0.25), ("50%", 0.5), ("100%", 1), ("200%", 2)]
+    private static let zooms: [(String, Double?)] = [("适合窗口", nil), ("25%", 0.25), ("50%", 0.5), ("100%", 1), ("200%", 2)]
 
     var body: some View {
         let fps = model.project.fps
@@ -372,7 +376,7 @@ struct TransportBar: View {
                         .foregroundStyle(Theme.textFaint)
                 }
                 Spacer()
-                IconButton(symbol: "repeat", active: model.loop, size: 28, help: "Loop Playback (L)") { model.loop.toggle() }
+                IconButton(symbol: "repeat", active: model.loop, size: 28, help: "循环播放 (L)") { model.loop.toggle() }
                 // Output level, left and right.
                 HStack(spacing: 2) {
                     LevelMeter(meters: meters, side: .left).frame(width: 4)
@@ -380,14 +384,14 @@ struct TransportBar: View {
                 }
                 .frame(height: 24)
                 .padding(.horizontal, 4)
-                .help("Output level, left and right")
+                .help("左右声道输出电平")
                 Menu {
                     ForEach(Self.zooms, id: \.0) { item in
                         Button(item.0) { zoom = item.1 }
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text(Self.zooms.first { $0.1 == zoom }?.0 ?? "Fit")
+                        Text(Self.zooms.first { $0.1 == zoom }?.0 ?? "适合窗口")
                             .font(.system(size: 11.5, weight: .medium))
                         Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold))
                     }
@@ -401,19 +405,19 @@ struct TransportBar: View {
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Viewer zoom")
+                .help("预览缩放")
                 IconButton(symbol: model.viewerOnly ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                           size: 28, help: model.viewerOnly ? "Exit Full Screen (F or Esc)" : "Full Screen Viewer (F)") {
+                           size: 28, help: model.viewerOnly ? "退出全屏（F 或 Esc）" : "全屏预览 (F)") {
                     model.toggleViewerFullScreen()
                 }
             }
             HStack(alignment: .center, spacing: 4) {
-                IconButton(symbol: "backward.end.fill", size: 32, help: "Previous Edit (↑ or ⇧←)") { model.jumpToEdit(forward: false) }
-                IconButton(symbol: "backward.frame.fill", size: 32, help: "Back One Frame (←)") { model.step(frames: -1) }
+                IconButton(symbol: "backward.end.fill", size: 32, help: "上一个剪辑点（↑ 或 ⇧←）") { model.jumpToEdit(forward: false) }
+                IconButton(symbol: "backward.frame.fill", size: 32, help: "上一帧 (←)") { model.step(frames: -1) }
                 PlayButton(playing: model.isPlaying) { model.togglePlay() }
                     .padding(.horizontal, 10)
-                IconButton(symbol: "forward.frame.fill", size: 32, help: "Forward One Frame (→)") { model.step(frames: 1) }
-                IconButton(symbol: "forward.end.fill", size: 32, help: "Next Edit (↓ or ⇧→)") { model.jumpToEdit(forward: true) }
+                IconButton(symbol: "forward.frame.fill", size: 32, help: "下一帧 (→)") { model.step(frames: 1) }
+                IconButton(symbol: "forward.end.fill", size: 32, help: "下一个剪辑点（↓ 或 ⇧→）") { model.jumpToEdit(forward: true) }
             }
         }
         .padding(.horizontal, 16)
@@ -491,13 +495,13 @@ private struct EmptyViewerPrompt: View {
                 }
                 .frame(width: 96, height: 70)
                 // Centred when they wrap (a vertical frame is narrow), and kept off the dashed edge.
-                Text(hasMedia ? "Drag media from the library to the timeline" : "Drop video, audio or images anywhere")
+                Text(hasMedia ? "将素材从素材库拖到时间轴" : "将视频、音频或图片拖入窗口")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(text)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(hasMedia ? "or double-click it to add it at the playhead"
-                              : "or press ⌘I to import  ·  MP4, MOV, MKV, WebM, WAV, MP3, JPG, PNG")
+                Text(hasMedia ? "也可双击素材，将其添加到播放头位置"
+                              : "或按 ⌘I 导入 · MP4、MOV、MKV、WebM、WAV、MP3、JPG、PNG")
                     .font(.system(size: 11.5))
                     .foregroundStyle(faint)
                     .multilineTextAlignment(.center)
@@ -574,7 +578,7 @@ private struct TimecodeField: View {
             focused = true
         }
         .padding(.leading, -7)
-        .help("Click to type a time")
+        .help("点击输入时间")
     }
 
     private func commit() {
@@ -606,6 +610,6 @@ private struct PlayButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
-        .help("Play / Pause (Space)")
+        .help("播放或暂停（空格键）")
     }
 }

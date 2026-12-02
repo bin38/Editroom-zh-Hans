@@ -62,7 +62,7 @@ final class AgentConnect: ObservableObject {
 
     static let claudeBundleID = "com.anthropic.claudefordesktop"
     static let chatgptBundleIDs = ["com.openai.codex", "com.openai.chat"]
-    static let editroomBundleID = Bundle.main.bundleIdentifier ?? "com.wonderassembly.Editroom"
+    static let editroomBundleID = Bundle.main.bundleIdentifier ?? "io.github.bin38.Editroom.zhHans"
 
     private var watch: Timer?
 
@@ -184,13 +184,13 @@ final class AgentConnect: ObservableObject {
     // MARK: The program each app starts
 
     private var supportFolder: URL {
-        home.appendingPathComponent("Library/Application Support/Editroom/Agents", isDirectory: true)
+        home.appendingPathComponent("Library/Application Support/Editroom-zh-Hans/Agents", isDirectory: true)
     }
 
     /// A small script that starts Editroom's connection program, finding Editroom even if it has moved.
     /// `from` tells Editroom which app is calling (so a disconnected one can be turned away).
     static func launcherScript(from: String = "") -> String {
-        let binary = Bundle.main.executableURL?.path ?? "/Applications/Editroom.app/Contents/MacOS/Editroom"
+        let binary = Bundle.main.executableURL?.path ?? "/Applications/Editroom 简体中文.app/Contents/MacOS/Editroom"
         return """
         #!/bin/sh
         # Starts Editroom's connection for AI apps (Claude, ChatGPT's Codex).
@@ -199,7 +199,7 @@ final class AgentConnect: ObservableObject {
           found=$(/usr/bin/mdfind 'kMDItemCFBundleIdentifier == "\(editroomBundleID)"' | /usr/bin/head -n 1)
           [ -n "$found" ] && app="$found/Contents/MacOS/Editroom"
         fi
-        [ -x "$app" ] || app="/Applications/Editroom.app/Contents/MacOS/Editroom"
+        [ -x "$app" ] || app="/Applications/Editroom 简体中文.app/Contents/MacOS/Editroom"
         exec "$app" --mcp\(from.isEmpty ? "" : " --from \(from)")
 
         """
@@ -231,7 +231,7 @@ final class AgentConnect: ObservableObject {
         for item in (try? fm.contentsOfDirectory(at: extensions, includingPropertiesForKeys: nil)) ?? [] {
             if let data = try? Data(contentsOf: item.appendingPathComponent("manifest.json")),
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               json["name"] as? String == "editroom" {
+               json["name"] as? String == "editroom-zh-hans" {
                 launchers.append((item.appendingPathComponent("server/editroom-mcp"), "claude-app"))
             }
         }
@@ -255,7 +255,7 @@ final class AgentConnect: ObservableObject {
             let manifest = item.appendingPathComponent("manifest.json")
             if let data = try? Data(contentsOf: manifest),
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               json["name"] as? String == "editroom" { return true }
+               json["name"] as? String == "editroom-zh-hans" { return true }
         }
         // Set up by hand in Claude's settings file.
         let config = claudeSupport.appendingPathComponent("claude_desktop_config.json")
@@ -287,8 +287,8 @@ final class AgentConnect: ObservableObject {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         var manifest: [String: Any] = [
             "manifest_version": "0.3",
-            "name": "editroom",
-            "display_name": "Editroom",
+            "name": "editroom-zh-hans",
+            "display_name": "Editroom 简体中文",
             "version": Self.semver(version),
             "description": "Edit your videos in Editroom: cut, trim, arrange, grade, add titles and music.",
             "long_description": "Lets Claude edit in Editroom, the video editor on your Mac. Claude gets its own cursor in Editroom, so you can watch every edit, and each one can be undone. Editroom opens by itself when Claude needs it.",
@@ -314,7 +314,7 @@ final class AgentConnect: ObservableObject {
         zip.arguments = ["-qrX", out.path, "."]
         try zip.run()
         zip.waitUntilExit()
-        guard zip.terminationStatus == 0 else { throw ConnectError(message: "Couldn't make the Claude extension.") }
+        guard zip.terminationStatus == 0 else { throw ConnectError(message: "无法创建 Claude 扩展。") }
         return out
     }
 
@@ -322,7 +322,7 @@ final class AgentConnect: ObservableObject {
         let file = try makeClaudeExtension()
         guard openInClaude else { return }
         guard let claude = Self.appURL(Self.claudeBundleID) else {
-            throw ConnectError(message: "The Claude app isn't on this Mac.")
+            throw ConnectError(message: "这台 Mac 尚未安装 Claude。")
         }
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
@@ -379,11 +379,11 @@ final class AgentConnect: ObservableObject {
         let fm = FileManager.default
         try fm.createDirectory(at: codexHome, withIntermediateDirectories: true)
         let launcher = try writeLauncher(in: supportFolder, from: "codex")
-        let existing = (try? String(contentsOf: codexConfig, encoding: .utf8)) ?? ""
+        let existing = fm.fileExists(atPath: codexConfig.path) ? try String(contentsOf: codexConfig, encoding: .utf8) : ""
         if !existing.isEmpty {
             // A copy of their settings as they were, just in case.
             let backup = codexHome.appendingPathComponent("config.toml.before-editroom")
-            if !fm.fileExists(atPath: backup.path) { try existing.write(to: backup, atomically: true, encoding: .utf8) }
+            if !fm.fileExists(atPath: backup.path) { try fm.copyItem(at: codexConfig, to: backup) }
         }
         var text = Self.removingEditroom(from: existing)
         if !text.isEmpty { text += "\n\n" }
@@ -450,7 +450,7 @@ final class AgentConnect: ObservableObject {
     }
 
     private func runClaudeCLI(_ args: [String]) async throws {
-        guard let cli = claudeCLI else { throw ConnectError(message: "Claude Code isn't installed.") }
+        guard let cli = claudeCLI else { throw ConnectError(message: "尚未安装 Claude Code。") }
         let result: (Int32, String) = await Task.detached {
             let p = Process()
             p.executableURL = cli

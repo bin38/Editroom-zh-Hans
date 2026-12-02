@@ -392,7 +392,7 @@ enum ReverseAudio {
         if let fmt = track.formatDescriptions.first,
            let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(fmt as! CMAudioFormatDescription)?.pointee,
            asbd.mSampleRate >= 8000 { rate = Int(asbd.mSampleRate) }
-        guard let reader = try? AVAssetReader(asset: asset) else { throw Failure(message: "Couldn't read the sound.") }
+        guard let reader = try? AVAssetReader(asset: asset) else { throw Failure(message: "无法读取音频。") }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVSampleRateKey: rate,
@@ -404,7 +404,7 @@ enum ReverseAudio {
         ])
         output.alwaysCopiesSampleData = false
         reader.add(output)
-        guard reader.startReading() else { throw Failure(message: "Couldn't read the sound.") }
+        guard reader.startReading() else { throw Failure(message: "无法读取音频。") }
 
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".raw")
         FileManager.default.createFile(atPath: scratch.path, contents: nil)
@@ -423,7 +423,7 @@ enum ReverseAudio {
         }
         sink.write(chunk)
         try sink.close()
-        guard reader.status == .completed else { throw Failure(message: "Couldn't read the sound.") }
+        guard reader.status == .completed else { throw Failure(message: "无法读取音频。") }
 
         let decoded = try Data(contentsOf: scratch, options: .alwaysMapped)
         let frames = decoded.count / 4

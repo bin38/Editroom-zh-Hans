@@ -43,7 +43,7 @@ enum LocalTitle {
     static func plan(request: String, playhead: Double, project p: Project) -> LocalPointed.Outcome {
         let edit = p.clips.filter { $0.kind == .video || $0.kind == .image }
         guard let first = edit.map(\.start).min(), let last = edit.map(\.end).max() else {
-            return LocalPointed.Outcome(said: "There's no edit on the timeline to put a title on.")
+            return LocalPointed.Outcome(said: "时间轴为空，无法添加标题。")
         }
         let where_ = spot(request, fps: p.fps)
         let length = min(3, max(1, (last - first) * 0.25))
@@ -55,7 +55,7 @@ enum LocalTitle {
         case .at(let t): start = min(max(first, t), max(first, last - length))
         }
         // Their words when quoted; otherwise a placeholder to type over.
-        let words = LocalBrain.titleAsked(request).flatMap { $0.isEmpty ? nil : $0 } ?? "Title"
+        let words = LocalBrain.titleAsked(request).flatMap { $0.isEmpty ? nil : $0 } ?? "标题"
 
         // Above the picture: the first video track (not V1) that's free there, else a new one on top.
         var edits: [MagicEdit] = []
@@ -78,11 +78,11 @@ enum LocalTitle {
         clip.text.size = 130
         edits += [.place([clip], asset: nil), .type(clip.id, words), .fadeIn(clip.id, to: 0.4), .fadeOut(clip.id, to: 0.5)]
         let place: String = switch where_ {
-        case .end: "over the last \(Int(length.rounded())) seconds"
-        case .start: "at the start"
-        case .playhead: "at the playhead"
-        case .at: "at " + MagicMention.clock(start)
+        case .end: "结尾的 \(Int(length.rounded())) 秒"
+        case .start: "片头"
+        case .playhead: "播放头处"
+        case .at: "时间 " + MagicMention.clock(start)
         }
-        return LocalPointed.Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "Added a title, \u{201C}\(words)\u{201D}, \(place).")
+        return LocalPointed.Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "已在\(place)添加标题“\(words)”。")
     }
 }

@@ -8,7 +8,18 @@ import FoundationModels
 struct LocalRecipe: Equatable {
     enum Pace: String { case unchanged, calm, fast }
     enum Music: String { case unchanged, off, add }
-    enum Frame: String { case unchanged, vertical, horizontal, square }
+    enum Frame: String {
+        case unchanged, vertical, horizontal, square
+
+        var label: String {
+            switch self {
+            case .unchanged: "原画幅"
+            case .vertical: "竖屏"
+            case .horizontal: "横屏"
+            case .square: "方形"
+            }
+        }
+    }
 
     /// How long the video should be, if they said.
     var seconds: Double?
@@ -105,13 +116,13 @@ enum LocalBrain {
         if #available(macOS 26, *) {
             switch SystemLanguageModel.default.availability {
             case .available: return nil
-            case .unavailable(.appleIntelligenceNotEnabled): return "Turn on Apple Intelligence in System Settings to describe what you want."
-            case .unavailable(.modelNotReady): return "Apple Intelligence is still getting ready on this Mac."
-            case .unavailable: return "Describing what you want needs a Mac with Apple Intelligence."
+            case .unavailable(.appleIntelligenceNotEnabled): return "要输入剪辑要求，请在系统设置中启用 Apple 智能。"
+            case .unavailable(.modelNotReady): return "本机的 Apple 智能仍在准备中。"
+            case .unavailable: return "输入剪辑要求需要支持 Apple 智能的 Mac。"
             }
         }
         #endif
-        return "Describing what you want needs macOS 26 or later with Apple Intelligence."
+        return "输入本机剪辑要求需要 macOS 26 或更高版本及 Apple 智能。"
     }
 
     static var available: Bool { unavailableReason == nil }
@@ -409,11 +420,11 @@ enum LocalBrain {
                 r.moments = moments(of: words, in: showing, shows: shows)
                 return r
             } catch {
-                throw Failure(message: "Apple Intelligence couldn't read that: \(error.localizedDescription)")
+                throw Failure(message: "Apple 智能无法理解请求。\(error.localizedDescription)")
             }
         }
         #endif
-        throw Failure(message: unavailableReason ?? "Apple Intelligence isn't available.")
+        throw Failure(message: unavailableReason ?? "Apple 智能不可用。")
     }
 }
 

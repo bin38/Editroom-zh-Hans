@@ -239,7 +239,7 @@ enum AutoPlanner {
         guard !shots.isEmpty else { return nil }
 
         // A title only when they asked for one: their words, or "Title" to type over (never a guess at what it says).
-        let asked = recipe.title.map { $0.isEmpty ? "Title" : $0 } ?? ""
+        let asked = recipe.title.map { $0.isEmpty ? "标题" : $0 } ?? ""
         var decision = EditDecision(shots: shots, music: nil, title: asked,
                                     look: recipe.look.map { $0 == "none" ? "" : $0 } ?? "", bpm: nil,
                                     titleAtEnd: recipe.titleAtEnd)

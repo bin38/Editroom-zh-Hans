@@ -25,14 +25,14 @@ enum LocalCaptions {
     static func addToCut(model: EditorModel) async -> String {
         let p = model.project
         let targets = p.unlocked(p.defaultCaptionTargets)
-        guard !targets.isEmpty else { return "No one talks in the cut, so there are no captions." }
+        guard !targets.isEmpty else { return "片段中没有语音，无法生成字幕。" }
         for c in p.clips where targets.contains(c.id) {
             if let id = c.assetID, let url = model.media.soundURL(id) { _ = await Transcripts.shared.ready(url, limit: 60) }
         }
         model.amendLastStep { $0.addCaptions(targets) }
         let count = model.captionBlocks.count
-        return count == 0 ? "Added a caption track, but no speech was heard in the cut."
-            : "Captioned what's said: \(count) caption\(count == 1 ? "" : "s")."
+        return count == 0 ? "已添加字幕轨道，但未识别到语音。"
+            : "已生成 \(count) 条字幕。"
     }
 
     static func removes(_ request: String) -> Bool {
@@ -50,21 +50,21 @@ enum LocalCaptions {
     static func plan(request: String, pointers: MagicPointers, project p: Project,
                      transcript: (MediaAsset) -> Transcript?) -> LocalPointed.Outcome {
         if removes(request) {
-            guard p.captions != nil else { return LocalPointed.Outcome(said: "There are no captions to remove.") }
-            let edits: [MagicEdit] = [.change(nil, "No captions") { $0.removeCaptionTrack() }]
-            return LocalPointed.Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "Removed the captions.")
+            guard p.captions != nil else { return LocalPointed.Outcome(said: "没有可移除的字幕。") }
+            let edits: [MagicEdit] = [.change(nil, "移除字幕") { $0.removeCaptionTrack() }]
+            return LocalPointed.Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: "已移除字幕。")
         }
         let targets = targets(pointers: pointers, project: p)
         guard !targets.isEmpty else {
-            return LocalPointed.Outcome(said: "There's no one talking to caption. Pick a clip with sound and ask again.")
+            return LocalPointed.Outcome(said: "未找到可生成字幕的语音。请选择有声片段后重试。")
         }
         var after = p
         after.addCaptions(targets)
         let count = CaptionLayout.blocks(after, transcript: transcript).count
-        let edits: [MagicEdit] = [.change(targets.first, "Captions") { $0.addCaptions(targets) }]
+        let edits: [MagicEdit] = [.change(targets.first, "字幕") { $0.addCaptions(targets) }]
         let said = count == 0
-            ? "Added a caption track, but no speech was heard in \(targets.count == 1 ? "that clip" : "those clips")."
-            : "Captioned what's said: \(count) caption\(count == 1 ? "" : "s") on the caption track."
+            ? "已添加字幕轨道，但所选片段中未识别到语音。"
+            : "已在字幕轨道上生成 \(count) 条字幕。"
         return LocalPointed.Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: said)
     }
 }

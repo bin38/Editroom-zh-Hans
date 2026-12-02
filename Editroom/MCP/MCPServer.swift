@@ -9,7 +9,7 @@ import Network
 @MainActor
 final class MCPServer: ObservableObject {
     static let shared = MCPServer()
-    nonisolated static let port: UInt16 = 47920
+    nonisolated static let port: UInt16 = 47921
     nonisolated static var endpoint: String { "http://127.0.0.1:\(port)/mcp" }
 
     struct Client: Identifiable {
@@ -337,40 +337,40 @@ enum MCPHandler {
         }
         func on(_ verb: String, _ what: String?) -> String { what.map { "\(verb) \($0)" } ?? verb }
         switch name {
-        case "list_media": return "going through the media"
-        case "get_project": return "reading the timeline"
-        case "list_looks": return "browsing looks"
-        case "look_at_media": return on("looking at", asset())
-        case "note_media": return on("taking notes on", asset())
-        case "analyze_media": return on("studying", asset())
-        case "get_transcript": return on("reading what’s said in", asset())
-        case "get_frame": return asset().map { "checking a frame of \($0)" } ?? "checking a frame"
+        case "list_media": return "正在浏览素材"
+        case "get_project": return "正在读取时间轴"
+        case "list_looks": return "正在浏览滤镜"
+        case "look_at_media": return on("正在查看", asset())
+        case "note_media": return on("正在记录", asset())
+        case "analyze_media": return on("正在分析", asset())
+        case "get_transcript": return on("正在读取对白", asset())
+        case "get_frame": return asset().map { "正在检查“\($0)”的画面" } ?? "正在检查画面"
         case "search_media":
-            if let q = quoted("said") { return "searching for \(q)" }
-            return on("searching for", quoted("shows") ?? "a shot")
-        case "add_clip": return on("placing", asset())
-        case "add_title": return on("adding the title", quoted("text"))
-        case "add_solid": return "adding a solid"
-        case "move_clip": return on("moving", clip())
-        case "trim_clip": return on("trimming", clip())
-        case "split_clip": return on("splitting", clip())
-        case "delete_clips": return "removing clips"
-        case "duplicate_clip": return on("duplicating", clip())
-        case "set_speed", "set_speed_ramp": return on("changing the speed of", clip())
-        case "reverse_clip": return on("reversing", clip())
-        case "freeze_frame": return on("freezing a frame of", clip())
-        case "set_grade": return on("grading", clip())
-        case "set_audio": return on("mixing", clip())
-        case "detach_audio": return on("detaching the sound of", clip())
-        case "set_transition": return "adding a transition"
-        case "set_transform": return on("framing", clip())
-        case "set_title_style": return "styling the title"
-        case "set_sequence": return "setting up the sequence"
-        case "add_track", "set_track": return "arranging tracks"
-        case "set_marker", "delete_markers": return "marking moments"
-        case "set_in_out": return "setting the in and out"
-        case "download_media": return on("downloading", quoted("name"))
-        case "history": return "undoing a step"
+            if let q = quoted("said") { return "正在搜索\(q)" }
+            return on("正在搜索", quoted("shows") ?? "镜头")
+        case "add_clip": return on("正在放置", asset())
+        case "add_title": return on("正在添加标题", quoted("text"))
+        case "add_solid": return "正在添加纯色片段"
+        case "move_clip": return on("正在移动", clip())
+        case "trim_clip": return on("正在修剪", clip())
+        case "split_clip": return on("正在分割", clip())
+        case "delete_clips": return "正在移除片段"
+        case "duplicate_clip": return on("正在复制", clip())
+        case "set_speed", "set_speed_ramp": return on("正在调整速度", clip())
+        case "reverse_clip": return on("正在倒放", clip())
+        case "freeze_frame": return on("正在定格", clip())
+        case "set_grade": return on("正在调色", clip())
+        case "set_audio": return on("正在混音", clip())
+        case "detach_audio": return on("正在分离音频", clip())
+        case "set_transition": return "正在添加转场"
+        case "set_transform": return on("正在调整构图", clip())
+        case "set_title_style": return "正在设置标题样式"
+        case "set_sequence": return "正在设置序列"
+        case "add_track", "set_track": return "正在整理轨道"
+        case "set_marker", "delete_markers": return "正在调整标记"
+        case "set_in_out": return "正在设置入点和出点"
+        case "download_media": return on("正在下载", quoted("name"))
+        case "history": return "正在处理撤销记录"
         default: return nil
         }
     }

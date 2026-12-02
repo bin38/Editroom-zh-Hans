@@ -23,7 +23,7 @@ enum LocalZoom {
             if let top = order.lazy.compactMap({ id in under.first { $0.trackID == id } }).first { targets = [top] }
         }
         guard !targets.isEmpty else {
-            return LocalPointed.Outcome(said: "Select a clip, or put the playhead on one, to zoom.")
+            return LocalPointed.Outcome(said: "请选择片段，或将播放头移到要缩放的片段上。")
         }
 
         let off = [" remove", " take off", " turn off", " no zoom", " without zoom", " stop zoom", " get rid of", " undo the zoom"].contains { t.contains($0) }
@@ -35,7 +35,7 @@ enum LocalZoom {
         var edits: [MagicEdit] = []
         for c in targets {
             let id = c.id
-            edits.append(.change(id, off ? "Zoom off" : "Zoom") { q in
+            edits.append(.change(id, off ? "关闭缩放" : "缩放") { q in
                 guard let i = q.index(of: id) else { return }
                 var tf = q.clips[i].transform ?? ClipTransform()
                 if off {
@@ -51,13 +51,13 @@ enum LocalZoom {
             })
         }
         let n = targets.count
-        let shots = n == 1 ? "the shot" : "\(n) shots"
+        let shots = n == 1 ? "该镜头" : "\(n) 个镜头"
         let said: String
         if off {
-            said = "Took the zoom off \(shots)."
+            said = "已移除\(shots)的缩放效果。"
         } else {
-            let how = mode == .zoomIn ? "Zooms in on" : mode == .zoomOut ? "Zooms out of" : "Zooms in and back out on"
-            said = "\(how) \(shots)\(even ? " at a steady pace" : ""). Change it with the zoom button on Scale."
+            let how = mode == .zoomIn ? "推近" : mode == .zoomOut ? "拉远" : "先推近再拉远"
+            said = "已对\(shots)应用\(even ? "匀速" : "")\(how)效果。可使用“缩放”中的按钮调整。"
         }
         return LocalPointed.Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: said)
     }

@@ -57,7 +57,7 @@ enum LocalAdd {
             let seen = clips.filter { $0.kind != .audio }
             let use = seen.isEmpty ? clips : seen
             guard let a = use.map(\.start).min(), let b = use.map(\.end).max() else { return nil }
-            return before ? Spot(time: a, label: "before " + what) : Spot(time: b, label: "after " + what)
+            return before ? Spot(time: a, label: what + "之前") : Spot(time: b, label: what + "之后")
         }
 
         // Pointed at with @.
@@ -66,21 +66,21 @@ enum LocalAdd {
             switch m {
             case .selected:
                 let picked = p.clips.filter { pointers.selected.contains($0.id) }
-                if let s = around(picked, picked.filter { $0.kind != .audio }.count > 1 ? "the selected clips" : "the selected clip") { return s }
+                if let s = around(picked, "所选片段") { return s }
             case .clip(let id):
                 if let c = p.clip(id), let s = around([c], p.name(of: c)) { return s }
             case .marker(let id):
-                if let mk = p.markerList.first(where: { $0.id == id }) { return Spot(time: mk.time, label: "at the marker") }
+                if let mk = p.markerList.first(where: { $0.id == id }) { return Spot(time: mk.time, label: "标记处") }
             case .playhead:
-                return Spot(time: pointers.playhead, label: "at the playhead")
+                return Spot(time: pointers.playhead, label: "播放头处")
             case .media(let id):
                 // "after @Beach": a file already in the edit, as a place (the other files named are what to add).
                 let lead = ns.substring(to: range.location).lowercased().suffix(16)
                 guard lead.contains("after") || lead.contains("before") || lead.contains("front of") || lead.contains("ahead of") else { continue }
                 let uses = visual.filter { $0.assetID == id }.sorted { $0.start < $1.start }
-                if let c = before ? uses.first : uses.last, let s = around([c], p.asset(id)?.name ?? "it") { return s }
+                if let c = before ? uses.first : uses.last, let s = around([c], p.asset(id)?.name ?? "该片段") { return s }
             case .range:
-                if let r = pointers.range { return before ? Spot(time: r.start, label: "before the marked range") : Spot(time: r.end, label: "after the marked range") }
+                if let r = pointers.range { return before ? Spot(time: r.start, label: "标记范围之前") : Spot(time: r.end, label: "标记范围之后") }
             case .folder:
                 continue
             }
@@ -88,7 +88,7 @@ enum LocalAdd {
         // "the selected clip" in words.
         if t.contains("selected"), !pointers.selected.isEmpty {
             let picked = p.clips.filter { pointers.selected.contains($0.id) }
-            if let s = around(picked, "the selected clip") { return s }
+            if let s = around(picked, "所选片段") { return s }
         }
         // "the third clip", "clip 2", "the last shot".
         let words = t.split { !$0.isLetter && !$0.isNumber }.map(String.init)
@@ -97,29 +97,29 @@ enum LocalAdd {
             if w == "last" { n = shots.count }
             guard let k = n, k >= 1, k <= shots.count else { continue }
             let pointed = t.contains(" after ") || t.contains(" before ") || t.contains(" in front of ")
-            if !pointed { return k == 1 ? Spot(time: first, label: "at the start") : Spot(time: last, label: "at the end") }
-            if let s = around([shots[k - 1]], w == "last" ? "the last clip" : "clip \(k)") { return s }
+            if !pointed { return k == 1 ? Spot(time: first, label: "片头") : Spot(time: last, label: "片尾") }
+            if let s = around([shots[k - 1]], w == "last" ? "最后一个片段" : "第 \(k) 个片段") { return s }
         }
         for (i, w) in words.enumerated() where w == "clip" || w == "shot" {
             guard i + 1 < words.count, let k = Int(words[i + 1]), k >= 1, k <= shots.count, t.contains(" after ") || t.contains(" before ") else { continue }
-            if let s = around([shots[k - 1]], "clip \(k)") { return s }
+            if let s = around([shots[k - 1]], "第 \(k) 个片段") { return s }
         }
-        if t.contains("playhead") || t.contains(" here ") { return Spot(time: pointers.playhead, label: "at the playhead") }
+        if t.contains("playhead") || t.contains(" here ") { return Spot(time: pointers.playhead, label: "播放头处") }
         // A typed time: "at 0:12", "at 12s".
         if let at = MagicTimes.times(in: request, fps: p.fps).first(where: { typedTime in
             !typedTime.unitOnly || (request as NSString).substring(to: typedTime.range.location).lowercased().hasSuffix("at ")
         }) {
-            return Spot(time: min(max(first, at.seconds), last), label: "at " + MagicMention.clock(at.seconds))
+            return Spot(time: min(max(first, at.seconds), last), label: "时间 " + MagicMention.clock(at.seconds))
         }
         if [" beginning", " begin", " start", " front", " opening", " open with", " first "].contains(where: { t.contains($0) }) {
-            return Spot(time: first, label: "at the start")
+            return Spot(time: first, label: "片头")
         }
-        return Spot(time: last, label: "at the end")
+        return Spot(time: last, label: "片尾")
     }
 
     static func plan(request: String, typed: String, pointers: MagicPointers, project p: Project) -> LocalPointed.Outcome {
         let visual = p.clips.filter { $0.kind == .video || $0.kind == .image }
-        guard !visual.isEmpty else { return LocalPointed.Outcome(said: "There's no edit on the timeline to add to.") }
+        guard !visual.isEmpty else { return LocalPointed.Outcome(said: "时间轴为空，没有可追加素材的剪辑。") }
         let spot = spot(request: request, typed: typed, pointers: pointers, project: p)
         let at = p.snapFrame(spot.time)
 
@@ -142,8 +142,8 @@ enum LocalAdd {
             : named.filter { id in p.asset(id).map { $0.kind != .audio } ?? false }
         guard !pool.isEmpty else {
             return LocalPointed.Outcome(said: named.isEmpty
-                ? "Every clip in your library is already in the edit. Import more, or name the one to use with @."
-                : "Those are sound files, not clips to show.")
+                ? "素材库中的片段均已用于当前剪辑。请导入新素材，或用 @ 指定要使用的片段。"
+                : "所选文件仅包含声音，没有可显示的画面。")
         }
         let n = named.isEmpty ? min(count(request), pool.count) : pool.count
 
@@ -170,7 +170,7 @@ enum LocalAdd {
             }
             end += d
         }
-        guard !shots.isEmpty else { return LocalPointed.Outcome(said: "Those clips are too short to use.") }
+        guard !shots.isEmpty else { return LocalPointed.Outcome(said: "所选片段过短，无法使用。") }
         let added = end - at
 
         var edits: [MagicEdit] = []
@@ -195,7 +195,7 @@ enum LocalAdd {
                 track = open.id
             } else {
                 track = UUID()
-                edits.append(.change(nil, "Add audio track") { q in
+                edits.append(.change(nil, "添加音轨") { q in
                     var t = Track(kind: .audio)
                     t.id = track
                     q.audioTracks.append(t)
@@ -211,8 +211,8 @@ enum LocalAdd {
             placed.append(c)
         }
         let names = placed.compactMap { p.asset($0.assetID)?.name }
-        let list = names.count <= 3 ? names.joined(separator: ", ") : "\(names.count) clips"
-        let said = "Added \(list) \(spot.label), \(String(format: "%.1f", added)) seconds."
+        let list = names.count <= 3 ? names.joined(separator: ", ") : "\(names.count) 个片段"
+        let said = "已在\(spot.label)添加 \(list)，共 \(String(format: "%.1f", added)) 秒。"
         return LocalPointed.Outcome(plan: MCPDraft.plan(base: p, edits: edits), said: said)
     }
 }

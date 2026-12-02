@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import AVFoundation
+import VideoToolbox
 
 /// Headless engine check: `Editroom --selftest <mediaDir> <outDir>`.
 /// Imports every file in mediaDir, builds a small multi-track edit, and exports MP4 + WAV.
@@ -2652,7 +2653,7 @@ enum SelfTest {
                 let mk = id(await call("set_marker", ["time": 1.0, "name": "Beat", "color": "red"]).0)
                 _ = await call("set_marker", ["marker_id": mk, "name": "Drop"])
                 _ = await call("set_marker", ["time": 2.0])
-                checks["markers"] = m.project.markerList.map(\.name) == ["Drop", "Marker 2"] && m.project.markerList.first?.tint == .red
+                checks["markers"] = m.project.markerList.map(\.name) == ["Drop", "标记 2"] && m.project.markerList.first?.tint == .red
                 _ = await call("delete_markers", ["marker_ids": [mk]])
                 checks["delete"] = m.project.markerList.count == 1
                 _ = await call("set_in_out", ["in": 0.5, "out": 2.5])
@@ -2856,7 +2857,7 @@ enum SelfTest {
                 let server = manifest["server"] as? [String: Any]
                 let launcher = out.appendingPathComponent("server/editroom-mcp")
                 let script = (try? String(contentsOf: launcher, encoding: .utf8)) ?? ""
-                let claudeOK = manifest["name"] as? String == "editroom" && manifest["manifest_version"] as? String == "0.3"
+                let claudeOK = manifest["name"] as? String == "editroom-zh-hans" && manifest["manifest_version"] as? String == "0.3"
                     && server?["type"] as? String == "binary" && (manifest["tools"] as? [Any])?.count == MCPTools.definitions.count
                     && script.contains("--mcp") && fm.isExecutableFile(atPath: launcher.path)
                     && fm.fileExists(atPath: out.appendingPathComponent("icon.png").path)
@@ -2959,9 +2960,12 @@ enum SelfTest {
             p.clips += [t1, t2]
             // Sharp in the middle of each file, soft at the ends.
             func analysis() -> ClipAnalysis {
-                ClipAnalysis(duration: 10, created: nil, samples: stride(from: 0.0, through: 10, by: 0.25).map { t in
-                    ClipAnalysis.Sample(time: t, luma: 0.45, sharpness: 400 - 30 * abs(t - 5) * abs(t - 5), motion: 0.01, color: 0.3, faces: 0)
-                })
+                let samples = stride(from: 0.0, through: 10.0, by: 0.25).map { t -> ClipAnalysis.Sample in
+                    let distance = abs(t - 5)
+                    let sharpness = 400 - 30 * distance * distance
+                    return ClipAnalysis.Sample(time: t, luma: 0.45, sharpness: sharpness, motion: 0.01, color: 0.3, faces: 0)
+                }
+                return ClipAnalysis(duration: 10, created: nil, samples: samples)
             }
             let music = MusicAnalysis(duration: 60, bpm: 120, beats: stride(from: 0.0, to: 60, by: 0.5).map { $0 }, barPhase: 0,
                                       energy: Array(repeating: 0.5, count: 120))

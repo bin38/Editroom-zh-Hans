@@ -80,7 +80,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Updates.shared.start() }
         NotificationCenter.default.addObserver(forName: NSMenu.didAddItemNotification, object: nil, queue: .main) { note in
             // Tidied once SwiftUI has finished updating the menus, never in the middle of it.
             MainActor.assumeIsolated { MenuCleanup.scheduleTidy() }
@@ -179,9 +178,9 @@ enum AboutPanel {
             if let link { attributes[.link] = URL(string: link) }
             credits.append(NSAttributedString(string: text, attributes: attributes))
         }
-        add("Uses ")
+        add("使用 ")
         add("FFmpeg", link: "https://ffmpeg.org")
-        add(", licensed under the ")
+        add("，遵循许可协议 ")
         add("LGPL 2.1", link: "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html")
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
         NSApp.activate()
@@ -207,29 +206,8 @@ struct EditroomApp: App {
     init() {
         // `--mcp`: a go-between for an AI agent, with no window. Never returns.
         MCPBridge.runIfRequested()
-        Self.carryOverFromCutAndPlay()
         SelfTest.runIfRequested()
         FormatCheck.runIfRequested()
-    }
-
-    /// The app used to be called Cut and Play. Its settings and its Application Support folder
-    /// (recovery file, converted and reversed media) move over once, the first time Editroom runs.
-    private static func carryOverFromCutAndPlay() {
-        let defaults = UserDefaults.standard
-        if let id = Bundle.main.bundleIdentifier,
-           defaults.persistentDomain(forName: id)?.isEmpty ?? true,
-           let old = defaults.persistentDomain(forName: "com.wonderassembly.CutAndPlay"), !old.isEmpty {
-            defaults.setPersistentDomain(old, forName: id)
-        }
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let old = support.appendingPathComponent("CutAndPlay", isDirectory: true)
-        let new = support.appendingPathComponent("Editroom", isDirectory: true)
-        if FileManager.default.fileExists(atPath: old.path), !FileManager.default.fileExists(atPath: new.path) {
-            try? FileManager.default.moveItem(at: old, to: new)
-            let recovery = new.appendingPathComponent("Recovery")
-            try? FileManager.default.moveItem(at: recovery.appendingPathComponent("Untitled.cutplay"),
-                                              to: recovery.appendingPathComponent("Untitled.room"))
-        }
     }
 
     var body: some Scene {
@@ -241,114 +219,114 @@ struct EditroomApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About Editroom") { AboutPanel.show() }
-                Button("Check for Updates…") { Updates.shared.check() }
+                Button("关于 Editroom") { AboutPanel.show() }
+                Button("检查更新…") { Updates.shared.check() }
             }
             CommandGroup(replacing: .newItem) {
-                Button("New") { model.newProject() }.keyboardShortcut(keys.menu(.new))
-                Button("Open…") { model.openProject() }.keyboardShortcut(keys.menu(.open))
-                Menu("Open Recent") {
+                Button("新建") { model.newProject() }.keyboardShortcut(keys.menu(.new))
+                Button("打开…") { model.openProject() }.keyboardShortcut(keys.menu(.open))
+                Menu("打开最近使用的项目") {
                     ForEach(model.recentProjects, id: \.self) { url in
                         Button(url.deletingPathExtension().lastPathComponent) { model.openRecent(url) }
                     }
                     if !model.recentProjects.isEmpty { Divider() }
-                    Button("Clear Menu") { model.clearRecents() }
+                    Button("清除菜单") { model.clearRecents() }
                         .disabled(model.recentProjects.isEmpty)
                 }
                 Divider()
-                Button("Save") { model.save() }.keyboardShortcut(keys.menu(.save))
-                Button("Save As…") { model.saveAs() }.keyboardShortcut(keys.menu(.saveAs))
+                Button("存储") { model.save() }.keyboardShortcut(keys.menu(.save))
+                Button("另存为…") { model.saveAs() }.keyboardShortcut(keys.menu(.saveAs))
                 Divider()
-                Button("Import Media…") { model.showImportPanel() }.keyboardShortcut(keys.menu(.importMedia))
-                Button("Export…") { model.showExport = true }.keyboardShortcut(keys.menu(.export))
+                Button("导入素材…") { model.showImportPanel() }.keyboardShortcut(keys.menu(.importMedia))
+                Button("导出…") { model.showExport = true }.keyboardShortcut(keys.menu(.export))
                 Divider()
                 // Always on: with Settings in front it closes Settings.
-                Button("Close") { workspace.closeActive() }.keyboardShortcut(keys.menu(.closeTab))
+                Button("关闭") { workspace.closeActive() }.keyboardShortcut(keys.menu(.closeTab))
             }
             CommandGroup(replacing: .undoRedo) {
-                Button("Undo") { model.undo() }.keyboardShortcut(keys.menu(.undo))
-                Button("Redo") { model.redo() }.keyboardShortcut(keys.menu(.redo))
+                Button("撤销") { model.undo() }.keyboardShortcut(keys.menu(.undo))
+                Button("重做") { model.redo() }.keyboardShortcut(keys.menu(.redo))
             }
-            CommandMenu("Clip") {
-                Button("Split at Playhead") { model.splitAtPlayhead() }.keyboardShortcut(keys.menu(.split))
-                Button("Add Dissolve") { model.addTransitionAtPlayhead() }.keyboardShortcut(keys.menu(.addDissolve))
+            CommandMenu("片段") {
+                Button("在播放头处分割") { model.splitAtPlayhead() }.keyboardShortcut(keys.menu(.split))
+                Button("添加叠化") { model.addTransitionAtPlayhead() }.keyboardShortcut(keys.menu(.addDissolve))
                     .disabled(!model.canAddDissolve)
-                Button("Even Out Audio Levels") { model.evenOutLevels() }
-                Button("Detach Audio") { model.detachAudio() }.keyboardShortcut(keys.menu(.detachAudio))
+                Button("均衡音量") { model.evenOutLevels() }
+                Button("分离音频") { model.detachAudio() }.keyboardShortcut(keys.menu(.detachAudio))
                     .disabled(!model.selectionIsLinked)
-                Button("Duplicate") { model.duplicateSelection() }.keyboardShortcut(keys.menu(.duplicate))
+                Button("创建副本") { model.duplicateSelection() }.keyboardShortcut(keys.menu(.duplicate))
                     .disabled(!model.canDuplicate)
-                Button("Freeze Frame") { model.freezeFrame() }.keyboardShortcut(keys.menu(.freezeFrame))
+                Button("定格") { model.freezeFrame() }.keyboardShortcut(keys.menu(.freezeFrame))
                     .disabled(!model.canFreezeFrame)
-                Button("Reverse") { model.reverseSelection() }.keyboardShortcut(keys.menu(.reverse))
+                Button("倒放") { model.reverseSelection() }.keyboardShortcut(keys.menu(.reverse))
                     .disabled(!model.canReverse)
                 Divider()
-                Button("Copy Properties") { model.copyProperties() }
+                Button("拷贝属性") { model.copyProperties() }
                     .keyboardShortcut(keys.menu(.copyProperties))
                     .disabled(!model.canCopyProperties)
-                Button("Paste Properties") { model.pasteProperties() }
+                Button("粘贴属性") { model.pasteProperties() }
                     .keyboardShortcut(keys.menu(.pasteProperties))
                     .disabled(!model.canPasteProperties)
-                Button("Copy Grade") { model.copyGrade() }
+                Button("拷贝调色") { model.copyGrade() }
                     .keyboardShortcut(keys.menu(.copyGrade))
                     .disabled(!model.canCopyGrade)
-                Button("Paste Grade") { model.pasteGrade() }
+                Button("粘贴调色") { model.pasteGrade() }
                     .keyboardShortcut(keys.menu(.pasteGrade))
                     .disabled(!model.canPasteGrade)
                 Divider()
-                Button("Match Sequence to Clip") { if let a = model.matchableAsset { model.matchSequence(to: a) } }
+                Button("将序列设置与片段匹配") { if let a = model.matchableAsset { model.matchSequence(to: a) } }
                     .disabled(model.matchableAsset.map { model.sequenceMatches($0) } ?? true)
-                Button("Reveal in Media") { model.revealInMedia() }.keyboardShortcut(keys.menu(.revealInMedia))
+                Button("在素材库中显示") { model.revealInMedia() }.keyboardShortcut(keys.menu(.revealInMedia))
                     .disabled(model.revealableAsset == nil)
                 Divider()
-                Button("Delete") { model.deleteSelected() }.keyboardShortcut(keys.menu(.delete))
+                Button("删除") { model.deleteSelected() }.keyboardShortcut(keys.menu(.delete))
                     .disabled(!model.canDeleteSelected)
-                Button("Ripple Delete") { model.deleteSelected(ripple: true) }.keyboardShortcut(keys.menu(.rippleDelete))
+                Button("波纹删除") { model.deleteSelected(ripple: true) }.keyboardShortcut(keys.menu(.rippleDelete))
                     .disabled(!model.canDeleteSelected)
-                Button("Ripple Trim Start to Playhead") { model.rippleTrim(head: true) }.keyboardShortcut(keys.menu(.rippleTrimStart))
+                Button("从起点波纹修剪至播放头") { model.rippleTrim(head: true) }.keyboardShortcut(keys.menu(.rippleTrimStart))
                     .disabled(!model.canRippleTrim)
-                Button("Ripple Trim End to Playhead") { model.rippleTrim(head: false) }.keyboardShortcut(keys.menu(.rippleTrimEnd))
+                Button("从终点波纹修剪至播放头") { model.rippleTrim(head: false) }.keyboardShortcut(keys.menu(.rippleTrimEnd))
                     .disabled(!model.canRippleTrim)
-                Button("Close All Gaps") { model.closeAllGaps() }
+                Button("移除所有空隙") { model.closeAllGaps() }
                 Divider()
-                Button("Add Text") { model.addAtPlayhead(.text) }.keyboardShortcut(keys.menu(.addText))
-                Button("Add Solid") { model.addAtPlayhead(.solid) }
+                Button("添加文字") { model.addAtPlayhead(.text) }.keyboardShortcut(keys.menu(.addText))
+                Button("添加纯色") { model.addAtPlayhead(.solid) }
                 Button(model.captionsMenuTitle) { model.captionsFromMenu() }
                     .disabled(!model.canCaption)
                 Divider()
-                Button("Add Video Track") { model.addTrack(.video) }
-                Button("Add Audio Track") { model.addTrack(.audio) }
+                Button("添加视频轨道") { model.addTrack(.video) }
+                Button("添加音频轨道") { model.addTrack(.audio) }
             }
             // Plain-key shortcuts (M, I, O, ⇧X) are run by the editor window first (KeyCommands), and
             // typed as text in a text field.
-            CommandMenu("Mark") {
-                Button("Add Marker") { model.addMarker() }.keyboardShortcut(keys.menu(.addMarker))
-                Button("Clear All Markers") { model.clearMarkers() }
+            CommandMenu("标记") {
+                Button("添加标记") { model.addMarker() }.keyboardShortcut(keys.menu(.addMarker))
+                Button("清除所有标记") { model.clearMarkers() }
                     .disabled((model.project.markers ?? []).isEmpty)
                 Divider()
-                Button("Set In") { model.setInPoint() }.keyboardShortcut(keys.menu(.setIn))
-                Button("Set Out") { model.setOutPoint() }.keyboardShortcut(keys.menu(.setOut))
-                Button("Clear In and Out") { model.clearRange() }.keyboardShortcut(keys.menu(.clearInOut))
+                Button("设置入点") { model.setInPoint() }.keyboardShortcut(keys.menu(.setIn))
+                Button("设置出点") { model.setOutPoint() }.keyboardShortcut(keys.menu(.setOut))
+                Button("清除入点和出点") { model.clearRange() }.keyboardShortcut(keys.menu(.clearInOut))
                     .disabled(model.project.inPoint == nil && model.project.outPoint == nil)
             }
             CommandGroup(after: .toolbar) {
-                Button("Zoom In") { model.zoom(by: 1.4) }.keyboardShortcut(keys.menu(.zoomIn))
-                Button("Zoom Out") { model.zoom(by: 1 / 1.4) }.keyboardShortcut(keys.menu(.zoomOut))
-                Button("Zoom to Fit") { model.zoomToFit() }.keyboardShortcut(keys.menu(.zoomToFit))
+                Button("放大") { model.zoom(by: 1.4) }.keyboardShortcut(keys.menu(.zoomIn))
+                Button("缩小") { model.zoom(by: 1 / 1.4) }.keyboardShortcut(keys.menu(.zoomOut))
+                Button("缩放至适合窗口") { model.zoomToFit() }.keyboardShortcut(keys.menu(.zoomToFit))
                 Divider()
                 // The timeline toolbar's toggles, in the same order, ticked when on. Typing in a text
                 // field keeps these single keys (see KeyCommands); macOS puts Enter Full Screen after
                 // them, and MenuCleanup keeps a line above it.
-                Toggle("Filmstrips", isOn: bind(\.thumbnails))
-                Toggle("Snapping", isOn: bind(\.snapping)).keyboardShortcut(keys.menu(.snapping))
-                Toggle("Sticky Edges", isOn: bind(\.sticky)).keyboardShortcut(keys.menu(.sticky))
-                Toggle("Skimming", isOn: bind(\.skimming)).keyboardShortcut(keys.menu(.skimming))
-                Toggle("Audio Scrubbing", isOn: bind(\.audioScrub)).keyboardShortcut(keys.menu(.audioScrubbing))
+                Toggle("胶片缩略图", isOn: bind(\.thumbnails))
+                Toggle("吸附", isOn: bind(\.snapping)).keyboardShortcut(keys.menu(.snapping))
+                Toggle("边缘联动", isOn: bind(\.sticky)).keyboardShortcut(keys.menu(.sticky))
+                Toggle("悬停预览", isOn: bind(\.skimming)).keyboardShortcut(keys.menu(.skimming))
+                Toggle("拖动时播放音频", isOn: bind(\.audioScrub)).keyboardShortcut(keys.menu(.audioScrubbing))
             }
             CommandGroup(before: .windowArrangement) {
-                Button("Show Previous Tab") { workspace.selectPrevious() }.keyboardShortcut(keys.menu(.previousTab))
+                Button("显示上一个标签页") { workspace.selectPrevious() }.keyboardShortcut(keys.menu(.previousTab))
                     .disabled(workspace.tabs.count < 2)
-                Button("Show Next Tab") { workspace.selectNext() }.keyboardShortcut(keys.menu(.nextTab))
+                Button("显示下一个标签页") { workspace.selectNext() }.keyboardShortcut(keys.menu(.nextTab))
                     .disabled(workspace.tabs.count < 2)
                 Divider()
             }
