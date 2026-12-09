@@ -3046,6 +3046,18 @@ enum SelfTest {
                 let offOK = !c.codexConnected && off.contains("[mcp_servers.other]") && off.contains("[features]")
                 let backupOK = fm.fileExists(atPath: fake.appendingPathComponent(".codex/config.toml.before-editroom").path)
 
+                // Antigravity: Editroom's entry in and out, its other servers and settings left alone.
+                let agy = fake.appendingPathComponent(".gemini/config/mcp_config.json")
+                try fm.createDirectory(at: agy.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(#"{"mcpServers":{"other":{"url":"https://x/mcp"}},"keep":1}"#.utf8).write(to: agy)
+                try c.setAntigravity(on: true)
+                let agyOn = (try? JSONSerialization.jsonObject(with: Data(contentsOf: agy))) as? [String: Any]
+                let agyServers = agyOn?["mcpServers"] as? [String: Any]
+                try c.setAntigravity(on: false)
+                let agyOff = ((try? JSONSerialization.jsonObject(with: Data(contentsOf: agy))) as? [String: Any])?["mcpServers"] as? [String: Any]
+                let antigravityOK = agyServers?["editroom"] != nil && agyServers?["other"] != nil && agyOn?["keep"] as? Int == 1
+                    && agyOff?["editroom"] == nil && agyOff?["other"] != nil && !c.antigravityConnected
+
                 let mcpb = try c.makeClaudeExtension()
                 let unzip = Process()
                 unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
@@ -3085,8 +3097,8 @@ enum SelfTest {
                     return String(data: data, encoding: .utf8) ?? ""
                 }.value
                 let launchOK = reply.contains("\"editroom\"")
-                good = codexOK && offOK && backupOK && claudeOK && launchOK
-                detail = "codex=\(codexOK) off=\(offOK) backup=\(backupOK) claude=\(claudeOK) launcher=\(launchOK)"
+                good = codexOK && offOK && backupOK && claudeOK && launchOK && antigravityOK
+                detail = "codex=\(codexOK) off=\(offOK) backup=\(backupOK) claude=\(claudeOK) launcher=\(launchOK) antigravity=\(antigravityOK)"
             } catch {
                 good = false
                 detail = error.localizedDescription

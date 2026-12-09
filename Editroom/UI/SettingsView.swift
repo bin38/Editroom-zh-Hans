@@ -601,10 +601,11 @@ private struct MagicSettings: View {
     @ObservedObject var connect = AgentConnect.shared
     @AppStorage("magicEnabled") private var magicEnabled = true
     @AppStorage("magicShowWork") private var showWork = true
+    @ObservedObject var ai = MagicAgent.shared
 
-    /// Claude Code only when it's on this Mac.
     private var apps: [AgentApp] {
-        [.chatgpt, .claude, .claudeCode].filter { $0 != .claudeCode || connect.states[$0] != .missing }
+        // Claude Code and Antigravity only when they're on this Mac.
+        [.chatgpt, .claude, .claudeCode, .antigravity].filter { ($0 != .claudeCode && $0 != .antigravity) || connect.states[$0] != .missing }
     }
 
     var body: some View {
@@ -616,7 +617,7 @@ private struct MagicSettings: View {
                     SectionLabel(text: "Magic")
                     VStack(spacing: 0) {
                         ToggleRow(title: "Enable Magic",
-                                  note: "Magic makes an edit for you: a quick cut on this Mac, or one Claude or ChatGPT works out from what you ask. Off hides the Magic button.",
+                                  note: "Magic makes an edit for you: a quick cut on this Mac, or one Claude, ChatGPT or Gemini works out from what you ask. Off hides the Magic button.",
                                   isOn: $magicEnabled, boxed: false)
                         Divider().overlay(Theme.stroke)
                         ToggleRow(title: "Show Magic at work",
@@ -629,6 +630,22 @@ private struct MagicSettings: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
+                    SectionLabel(text: "Show in Magic")
+                    VStack(spacing: 0) {
+                        ForEach(Array(MagicAgent.Tab.allCases.enumerated()), id: \.element) { i, tab in
+                            if i > 0 { Divider().overlay(Theme.stroke).padding(.leading, 58) }
+                            ShownTabRow(tab: tab, ai: ai)
+                        }
+                    }
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.field))
+                    .disabled(!magicEnabled)
+                    .opacity(magicEnabled ? 1 : 0.4)
+                    Text("Up to three, side by side in the Magic button.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textFaint)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
                     SectionLabel(text: "AI apps")
                     VStack(spacing: 0) {
                         ForEach(Array(apps.enumerated()), id: \.element) { i, app in
@@ -637,7 +654,7 @@ private struct MagicSettings: View {
                         }
                     }
                     .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.field))
-                    Text("Connected apps use your own Claude or ChatGPT plan; no API key needed. Disconnecting stops Editroom answering that app, for Magic and for edits you ask for in the app.")
+                    Text("Connected apps use your own plan with each app; no API key needed. Disconnecting stops Editroom answering that app, for Magic and for edits you ask for in the app.")
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.textFaint)
                         .fixedSize(horizontal: false, vertical: true)
@@ -758,6 +775,45 @@ private struct ToggleRow: View {
     }
 }
 
+/// One of the Magic button's tabs, shown there or not: up to three, and never none.
+private struct ShownTabRow: View {
+    let tab: MagicAgent.Tab
+    @ObservedObject var ai: MagicAgent
+
+    var body: some View {
+        let shown = ai.shownTabs, on = shown.contains(tab)
+        HStack(spacing: 12) {
+            Group {
+                if let kind = tab.kind {
+                    AppLogo(kind: kind, size: 32)
+                } else {
+                    Image(systemName: "apple.logo").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                        .frame(width: 32, height: 32)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.well))
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tab.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(tab.kind.map { ai.installed($0) ? "Through the \($0.app.title) app" : "\($0.app.title) isn't on this Mac" } ?? "Apple Intelligence, on this Mac")
+                    .font(.system(size: 11.5)).foregroundStyle(Theme.textDim)
+            }
+            Spacer(minLength: 12)
+            Toggle("", isOn: Binding(get: { on }, set: { want in
+                ai.shownTabs = want ? MagicAgent.Tab.allCases.filter { shown.contains($0) || $0 == tab }
+                                    : shown.filter { $0 != tab }
+            }))
+            .toggleStyle(.switch)
+            .labelsHidden()
+            .controlSize(.small)
+            .tint(Theme.accent)
+            // Three already showing, or this is the only one left.
+            .disabled(on ? shown.count == 1 : shown.count >= 3)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+}
+
 private struct AppRow: View {
     let app: AgentApp
     let state: AgentConnect.State
@@ -767,6 +823,7 @@ private struct AppRow: View {
         let id: String? = switch app {
         case .claude, .claudeCode: AgentConnect.claudeBundleID
         case .chatgpt: AgentConnect.chatgptBundleIDs.first { AgentConnect.appURL($0) != nil }
+        case .antigravity: AgentConnect.antigravityBundleID
         }
         guard let id, let url = AgentConnect.appURL(id) else { return nil }
         return NSWorkspace.shared.icon(forFile: url.path)
@@ -787,6 +844,8 @@ private struct AppRow: View {
         case (.chatgpt, .connected): "Connected. ChatGPT can edit here, and Magic can use it."
         case (.claudeCode, .ready): "Adds Editroom to Claude Code for all your projects."
         case (.claudeCode, .connected): "Connected. New Claude Code sessions can edit here."
+        case (.antigravity, .ready): "Adds Editroom to Antigravity's tools."
+        case (.antigravity, .connected): "Connected. Antigravity can edit here."
         default: ""
         }
     }

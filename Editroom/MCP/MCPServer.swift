@@ -163,7 +163,8 @@ final class MCPServer: ObservableObject {
             let info = (json["params"] as? [String: Any])?["clientInfo"] as? [String: Any]
             // Magic's own agent isn't listed as a connected app.
             if draftToken == nil {
-                clients[session!] = Client(id: session!, name: Self.displayName(info?["name"] as? String ?? "Agent"), lastSeen: Date())
+                clients[session!] = Client(id: session!, name: req.headers["x-editroom-from"] == "antigravity" ? "Antigravity"
+                                                     : Self.displayName(info?["name"] as? String ?? "Agent"), lastSeen: Date())
             }
         } else if draftToken == nil, let s = session {
             if clients[s] == nil { clients[s] = Client(id: s, name: "Agent", lastSeen: Date()) }

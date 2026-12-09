@@ -25,14 +25,17 @@ struct MagicPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            AITabs(selection: $ai.tab)
+            AITabs(tabs: ai.shownTabs, selection: $ai.tab)
             content
                 .padding(.top, 12)
         }
         .padding(14)
         .frame(width: 380)
         .background(Theme.panel)
-        .onAppear { connections.refresh() }
+        .onAppear {
+            connections.refresh()
+            if !ai.shownTabs.contains(ai.tab), let first = ai.shownTabs.first { ai.tab = first }
+        }
         .onChange(of: ai.available) { _, now in
             if let k = connecting, now.contains(k) {
                 justConnected = k
@@ -47,16 +50,18 @@ struct MagicPopover: View {
         if let kind = ai.tab.kind {
             if justConnected == kind {
                 Centered(logo: AppLogo(kind: kind, size: 36), title: "\(kind.name) is connected",
-                         text: kind == .claude ? "Tell it what to make. You can disconnect any time in AI Agents."
-                                               : "Tell it what to make. To edit from the ChatGPT app as well, quit and reopen it once.") {
+                         text: kind == .chatgpt ? "Tell it what to make. To edit from the ChatGPT app as well, quit and reopen it once."
+                             : kind == .gemini ? "Tell it what to make. To edit from Antigravity as well, quit and reopen it once."
+                             : "Tell it what to make. You can disconnect any time in AI Agents.") {
                     PillButton(title: "Continue", prominent: true) { justConnected = nil }
                 }
             } else if !ai.installed(kind) {
-                Centered(logo: AppLogo(kind: kind, size: 36), title: "Get the \(kind.name) app",
+                Centered(logo: AppLogo(kind: kind, size: 36), title: "Get the \(kind.app.title) app",
                          text: kind == .claude ? "Claude edits for you through the Claude app on this Mac. Install it, then come back to connect."
-                                               : "ChatGPT edits for you through Codex in the ChatGPT app on this Mac. Install it, then come back to connect.") {
-                    PillButton(title: "Download \(kind.name)", prominent: true) {
-                        if let url = (kind == .claude ? AgentApp.claude : AgentApp.chatgpt).download { NSWorkspace.shared.open(url) }
+                             : kind == .gemini ? "Gemini edits for you through Google's Antigravity app on this Mac. Install it, then come back to connect."
+                             : "ChatGPT edits for you through Codex in the ChatGPT app on this Mac. Install it, then come back to connect.") {
+                    PillButton(title: "Download \(kind.app.title)", prominent: true) {
+                        if let url = (kind == .claude ? AgentApp.claude : kind.app).download { NSWorkspace.shared.open(url) }
                     }
                 }
             } else if kind == .claude, connections.states[.claude] == .waiting {
@@ -73,7 +78,8 @@ struct MagicPopover: View {
             } else if !ai.connected(kind) {
                 Centered(logo: AppLogo(kind: kind, size: 36), title: "Connect \(kind.name)",
                          text: kind == .claude ? "Let Claude edit for you, with your Claude plan. Nothing is shared until you ask it to make an edit."
-                                               : "Let ChatGPT edit for you, with your ChatGPT plan. It works through Codex in the ChatGPT app.") {
+                             : kind == .gemini ? "Let Gemini edit for you, with your Google plan. It works through Antigravity on this Mac."
+                             : "Let ChatGPT edit for you, with your ChatGPT plan. It works through Codex in the ChatGPT app.") {
                     VStack(spacing: 7) {
                         PillButton(title: "Connect \(kind.name)", prominent: true) { connect(kind) }
                         Text("No API key needed").font(.system(size: 10.5)).foregroundStyle(Theme.textFaint)
@@ -81,6 +87,14 @@ struct MagicPopover: View {
                 }
                 if case .failed(let why) = connections.states[app(for: kind)] {
                     Text(why).font(.system(size: 11)).foregroundStyle(Color(hex: 0xE5735C)).frame(maxWidth: .infinity).padding(.top, 6)
+                }
+            } else if !ai.runnable(kind), kind == .gemini {
+                // Connected, but Magic runs Antigravity's CLI, which is a separate install from Google.
+                Centered(logo: AppLogo(kind: kind, size: 36), title: "Get the Antigravity CLI",
+                         text: "Magic runs Gemini with Antigravity's command-line agent, which uses your Antigravity sign-in. Install it once from Google, then come back.") {
+                    PillButton(title: "Get the Antigravity CLI", prominent: true) {
+                        if let url = URL(string: "https://antigravity.google/product/antigravity-cli") { NSWorkspace.shared.open(url) }
+                    }
                 }
             } else if !ai.runnable(kind) {
                 // Connected for use from the Claude app, but Magic runs Claude Code, which the Claude
@@ -153,13 +167,8 @@ struct MagicPopover: View {
 
     // MARK: Actions
 
-    private func app(for kind: MagicAgent.Kind) -> AgentApp {
-        switch kind {
-        case .chatgpt: .chatgpt
-        // The Claude app's extension; Claude Code when there's no Claude app.
-        case .claude: AgentConnect.appURL(AgentConnect.claudeBundleID) != nil ? .claude : .claudeCode
-        }
-    }
+    // The Claude app's extension (Claude Code when there's no Claude app), ChatGPT's Codex, or Antigravity.
+    private func app(for kind: MagicAgent.Kind) -> AgentApp { kind.app }
 
     private func connect(_ kind: MagicAgent.Kind) {
         connecting = kind
@@ -185,7 +194,7 @@ struct MagicPopover: View {
 
     private func go(_ kind: MagicAgent.Kind) {
         close()
-        model.addMagicPrompt(request, tab: kind == .claude ? .claude : .chatgpt)
+        model.addMagicPrompt(request, tab: MagicAgent.Tab(rawValue: kind.rawValue) ?? .claude)
         ai.start(request: request, with: kind, model: model)
         request = ""
     }
@@ -193,13 +202,14 @@ struct MagicPopover: View {
 
 // MARK: Pieces
 
-/// Claude, ChatGPT or Local, in the style of the timeline's select and cut switch.
+/// The AIs and Local chosen in Settings, in the style of the timeline's select and cut switch.
 private struct AITabs: View {
+    let tabs: [MagicAgent.Tab]
     @Binding var selection: MagicAgent.Tab
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(MagicAgent.Tab.allCases) { tab in
+            ForEach(tabs) { tab in
                 AITab(tab: tab, on: selection == tab) { selection = tab }
             }
         }
@@ -246,7 +256,7 @@ struct AppLogo: View {
     let size: CGFloat
 
     private var icon: NSImage? {
-        let ids = kind == .claude ? [AgentConnect.claudeBundleID] : AgentConnect.chatgptBundleIDs
+        let ids = kind == .claude ? [AgentConnect.claudeBundleID] : kind == .gemini ? [AgentConnect.antigravityBundleID] : AgentConnect.chatgptBundleIDs
         guard let url = ids.lazy.compactMap(AgentConnect.appURL).first else { return nil }
         return NSWorkspace.shared.icon(forFile: url.path)
     }
