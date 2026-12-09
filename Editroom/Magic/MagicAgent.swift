@@ -72,15 +72,15 @@ final class MagicAgent: ObservableObject {
     @Published var tab: Tab = Tab(rawValue: UserDefaults.standard.string(forKey: "magicTab") ?? "") ?? .claude {
         didSet { UserDefaults.standard.set(tab.rawValue, forKey: "magicTab") }
     }
-    /// The tabs the Magic popover shows (Settings › Magic), in their usual order: up to three, at least one. Until
-    /// they're chosen, the AIs on this Mac and Local, the first three.
+    /// The tabs the Magic popover shows (Settings › Magic), in their usual order, at least one. Until they're
+    /// chosen, the AIs on this Mac and Local.
     var shownTabs: [Tab] {
         get {
             if let saved = UserDefaults.standard.stringArray(forKey: "magicTabsShown") {
                 let tabs = Tab.allCases.filter { saved.contains($0.rawValue) }
                 if !tabs.isEmpty { return tabs }
             }
-            return Array(Tab.allCases.filter { $0.kind.map(installed) ?? true }.prefix(3))
+            return Tab.allCases.filter { $0.kind.map(installed) ?? true }
         }
         set {
             objectWillChange.send()

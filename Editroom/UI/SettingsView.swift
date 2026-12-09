@@ -603,10 +603,6 @@ private struct MagicSettings: View {
     @AppStorage("magicShowWork") private var showWork = true
     @ObservedObject var ai = MagicAgent.shared
 
-    private var apps: [AgentApp] {
-        // Claude Code and Antigravity only when they're on this Mac.
-        [.chatgpt, .claude, .claudeCode, .antigravity].filter { ($0 != .claudeCode && $0 != .antigravity) || connect.states[$0] != .missing }
-    }
 
     var body: some View {
         ScrollView {
@@ -630,27 +626,15 @@ private struct MagicSettings: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel(text: "Show in Magic")
+                    HStack {
+                        SectionLabel(text: "AI")
+                        Spacer()
+                        SectionLabel(text: "In Magic").padding(.trailing, 14)
+                    }
                     VStack(spacing: 0) {
                         ForEach(Array(MagicAgent.Tab.allCases.enumerated()), id: \.element) { i, tab in
                             if i > 0 { Divider().overlay(Theme.stroke).padding(.leading, 58) }
-                            ShownTabRow(tab: tab, ai: ai)
-                        }
-                    }
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.field))
-                    .disabled(!magicEnabled)
-                    .opacity(magicEnabled ? 1 : 0.4)
-                    Text("Up to three, side by side in the Magic button.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.textFaint)
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel(text: "AI apps")
-                    VStack(spacing: 0) {
-                        ForEach(Array(apps.enumerated()), id: \.element) { i, app in
-                            if i > 0 { Divider().overlay(Theme.stroke).padding(.leading, 58) }
-                            AppRow(app: app, state: connect.states[app] ?? .ready, connect: connect)
+                            AIRow(tab: tab, ai: ai, connect: connect, magicEnabled: magicEnabled)
                         }
                     }
                     .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.field))
@@ -775,17 +759,28 @@ private struct ToggleRow: View {
     }
 }
 
-/// One of the Magic button's tabs, shown there or not: up to three, and never none.
-private struct ShownTabRow: View {
+/// An AI (or Local): whether it's connected, said by its name with a link to change it, and whether the Magic
+/// button shows it. Shown and not yet connected, its tab in the Magic button walks through connecting.
+private struct AIRow: View {
     let tab: MagicAgent.Tab
     @ObservedObject var ai: MagicAgent
+    @ObservedObject var connect: AgentConnect
+    let magicEnabled: Bool
+
+    private var state: AgentConnect.State {
+        guard let kind = tab.kind else { return .connected }
+        // Claude through the Claude app or Claude Code: connected either way.
+        if kind == .claude, connect.states[.claudeCode] == .connected, connect.states[.claude] != .connected,
+           connect.states[.claude] != .waiting { return .connected }
+        return connect.states[kind.app] ?? .ready
+    }
 
     var body: some View {
         let shown = ai.shownTabs, on = shown.contains(tab)
         HStack(spacing: 12) {
             Group {
                 if let kind = tab.kind {
-                    AppLogo(kind: kind, size: 32)
+                    AppLogo(kind: kind, size: 32).opacity(state == .missing ? 0.5 : 1)
                 } else {
                     Image(systemName: "apple.logo").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
                         .frame(width: 32, height: 32)
@@ -793,113 +788,88 @@ private struct ShownTabRow: View {
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(tab.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-                Text(tab.kind.map { ai.installed($0) ? "Through the \($0.app.title) app" : "\($0.app.title) isn't on this Mac" } ?? "Apple Intelligence, on this Mac")
-                    .font(.system(size: 11.5)).foregroundStyle(Theme.textDim)
+                HStack(spacing: 6) {
+                    Text(tab.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                    if tab.kind != nil { badge }
+                }
+                detail
             }
             Spacer(minLength: 12)
+            // The one thing to set here. The last one showing stays.
             Toggle("", isOn: Binding(get: { on }, set: { want in
-                ai.shownTabs = want ? MagicAgent.Tab.allCases.filter { shown.contains($0) || $0 == tab }
-                                    : shown.filter { $0 != tab }
+                ai.shownTabs = want ? MagicAgent.Tab.allCases.filter { shown.contains($0) || $0 == tab } : shown.filter { $0 != tab }
             }))
             .toggleStyle(.switch)
             .labelsHidden()
             .controlSize(.small)
             .tint(Theme.accent)
-            // Three already showing, or this is the only one left.
-            .disabled(on ? shown.count == 1 : shown.count >= 3)
+            .disabled(!magicEnabled || (on && shown.count == 1))
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-    }
-}
-
-private struct AppRow: View {
-    let app: AgentApp
-    let state: AgentConnect.State
-    let connect: AgentConnect
-
-    private var icon: NSImage? {
-        let id: String? = switch app {
-        case .claude, .claudeCode: AgentConnect.claudeBundleID
-        case .chatgpt: AgentConnect.chatgptBundleIDs.first { AgentConnect.appURL($0) != nil }
-        case .antigravity: AgentConnect.antigravityBundleID
-        }
-        guard let id, let url = AgentConnect.appURL(id) else { return nil }
-        return NSWorkspace.shared.icon(forFile: url.path)
+        .padding(.vertical, 11)
     }
 
-    private var note: String {
-        switch (app, state) {
-        case (_, .missing): "Not on this Mac."
-        case (_, .working): "One moment…"
-        case (_, .failed(let message)): message
-        case (.claude, .ready):
-            connect.claudeAppOff && connect.claudeExtensionInstalled
-                ? "Disconnected. To remove Editroom from Claude too, use Claude's Settings > Extensions."
-                : "Adds Editroom to the Claude app as an extension."
-        case (.claude, .waiting): "Click Install in the Claude app to finish."
-        case (.claude, .connected): "Connected. Claude can edit here, and Magic can use it."
-        case (.chatgpt, .ready): "Adds Editroom to Codex in the ChatGPT app."
-        case (.chatgpt, .connected): "Connected. ChatGPT can edit here, and Magic can use it."
-        case (.claudeCode, .ready): "Adds Editroom to Claude Code for all your projects."
-        case (.claudeCode, .connected): "Connected. New Claude Code sessions can edit here."
-        case (.antigravity, .ready): "Adds Editroom to Antigravity's tools."
-        case (.antigravity, .connected): "Connected. Antigravity can edit here."
-        default: ""
+    /// Connected: a green dot. Otherwise a quiet word or two.
+    @ViewBuilder private var badge: some View {
+        if state == .connected {
+            Circle().fill(Color(hex: 0x7FC48A)).frame(width: 7, height: 7).help("Connected")
+        } else {
+            Text(state == .missing ? "Not on this Mac" : "Not connected")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Theme.textDim)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(Theme.ink.opacity(0.07)))
         }
     }
 
-    var body: some View {
-        HStack(spacing: 12) {
-            Group {
-                if let icon { Image(nsImage: icon).resizable() } else {
-                    RoundedRectangle(cornerRadius: 7).fill(Theme.raised)
+    /// What it goes through, and the one thing to do about its connection, as a link.
+    @ViewBuilder private var detail: some View {
+        if let kind = tab.kind {
+            let via = kind == .claude ? "the Claude app" : kind == .gemini ? "Antigravity" : "Codex in the ChatGPT app"
+            HStack(spacing: 4) {
+                switch state {
+                case .missing:
+                    link("Get the \(kind.app.title) app") { if let url = kind.app.download { NSWorkspace.shared.open(url) } }
+                case .working:
+                    note("One moment…")
+                case .waiting:
+                    note("Click Install in the Claude app to finish ·")
+                    link("Cancel") { connect.cancelWaiting() }
+                case .failed(let why):
+                    Text(why).font(.system(size: 11.5)).foregroundStyle(Color(hex: 0xE5735C)).lineLimit(2)
+                    link("Try again") { connect.connect(kind.app) }
+                case .connected where kind == .gemini && !ai.runnable(.gemini):
+                    note("For Magic, also")
+                    link("get the Antigravity CLI") {
+                        if let url = URL(string: "https://antigravity.google/product/antigravity-cli") { NSWorkspace.shared.open(url) }
+                    }
+                case .connected:
+                    note("Through \(via) ·")
+                    link("Disconnect") { connect.disconnect(kind == .claude && connect.states[.claude] != .connected ? .claudeCode : kind.app) }
+                case .ready:
+                    note("Uses your \(kind == .gemini ? "Google" : kind.name) plan through \(via) ·")
+                    link("Connect") {
+                        // Connecting an app means letting AI apps in.
+                        if !MCPServer.shared.enabled { MCPServer.shared.enabled = true }
+                        connect.connect(kind.app)
+                    }
                 }
             }
-            .frame(width: 32, height: 32)
-            .opacity(state == .missing ? 0.5 : 1)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(app.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-                Text(note)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(isFailed ? Color(hex: 0xE5735C) : Theme.textDim)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 12)
-            button
+        } else {
+            note("Apple Intelligence, on this Mac")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
     }
 
-    private var isFailed: Bool { if case .failed = state { true } else { false } }
+    private func note(_ s: String) -> some View {
+        Text(s).font(.system(size: 11.5)).foregroundStyle(Theme.textDim).lineLimit(1)
+    }
 
-    @ViewBuilder private var button: some View {
-        switch state {
-        case .missing:
-            if let url = app.download {
-                PillButton(title: "Get \(app.title)", prominent: false) { NSWorkspace.shared.open(url) }
-            }
-        case .working:
-            ProgressView().controlSize(.small).frame(width: 60)
-        case .waiting:
-            HStack(spacing: 6) {
-                PillButton(title: "Cancel", prominent: false) { connect.cancelWaiting() }
-                PillButton(title: "Open Claude Again", prominent: false) { connect.reopenClaude() }
-            }
-        case .connected:
-            PillButton(title: "Disconnect", prominent: false) { connect.disconnect(app) }
-        case .ready:
-            PillButton(title: "Connect", prominent: true) {
-                // Connecting an app means letting AI apps in.
-                if !MCPServer.shared.enabled { MCPServer.shared.enabled = true }
-                connect.connect(app)
-            }
-        case .failed:
-            PillButton(title: "Try Again", prominent: true) { connect.connect(app) }
+    private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.text).underline()
         }
+        .buttonStyle(.plain)
     }
 }
 
