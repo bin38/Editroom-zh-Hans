@@ -111,13 +111,9 @@ final class TimelineCanvas: NSView {
     /// which would otherwise read "Missing").
     private var fileGhostLabel: String?
     private var hover: (id: UUID, zone: Zone)?
-    /// Where the current drag has snapped to. Trims and drops can give a light tap on the trackpad.
-    private var snapLine: Double? {
-        didSet {
-            if case .move = drag { return }
-            if let s = snapLine, s != oldValue { Self.tap() }
-        }
-    }
+    /// Where the current drag has snapped to.
+    private var snapLine: Double?
+    private var lastSnapFeedback: Double?
     /// While dragging the playhead, the time shown beside it on the ruler.
     private var scrubReadout: Double?
     private var lastShownTime: Double?
@@ -351,11 +347,14 @@ final class TimelineCanvas: NSView {
 
     // MARK: Snapping
 
+    private static let snapDistance: CGFloat = 8
+    private static let snapReleaseDistance: CGFloat = 12
+
     private var snappingActive: Bool {
         model.snapping != NSEvent.modifierFlags.contains(.command)
     }
 
-    private func snap(_ candidates: [Double], to targets: [Double], pixels: CGFloat = 8) -> (delta: Double, target: Double)? {
+    private func snap(_ candidates: [Double], to targets: [Double], pixels: CGFloat = TimelineCanvas.snapDistance) -> (delta: Double, target: Double)? {
         guard snappingActive else { return nil }
         let threshold = Double(pixels / pps)
         var best: (delta: Double, target: Double)?
@@ -366,6 +365,23 @@ final class TimelineCanvas: NSView {
             }
         }
         return best
+    }
+
+    private func showSnap(_ target: Double?, candidates: [Double], blockedAt: Double? = nil) {
+        snapLine = target
+        if let lastSnapFeedback {
+            // Keep the feedback latched past the snap threshold so small pointer movements cannot retrigger it.
+            let release = Double(Self.snapReleaseDistance / pps)
+            if candidates.contains(where: { abs($0 - lastSnapFeedback) <= release }) { return }
+            if let blockedAt, abs(blockedAt - lastSnapFeedback) <= release { return }
+        }
+        lastSnapFeedback = target ?? blockedAt
+        if lastSnapFeedback != nil { Self.tap() }
+    }
+
+    private func clearSnap() {
+        snapLine = nil
+        lastSnapFeedback = nil
     }
 
     // MARK: Hit testing
@@ -805,7 +821,7 @@ final class TimelineCanvas: NSView {
         default:
             break
         }
-        snapLine = nil
+        clearSnap()
         trimBlockers = [:]
         marquee = nil
         bubble = nil
@@ -839,9 +855,9 @@ final class TimelineCanvas: NSView {
         // they are, so their edges are: a copy goes straight against the end of the clip it's copied from.
         if let s = snap(candidates, to: project.snapTargets(excluding: duplicating ? [] : ids) + [model.playhead]), minStart + dt + s.delta >= -1e-9 {
             dt += s.delta
-            snapLine = s.target
+            showSnap(s.target, candidates: candidates)
         } else {
-            snapLine = nil
+            showSnap(nil, candidates: candidates)
             dt = max(project.snapFrame(grabbed.start + dt) - grabbed.start, -minStart)
         }
 
@@ -927,9 +943,9 @@ final class TimelineCanvas: NSView {
         let ids = Set(originals.map(\.id))
         let edge = left ? grabbed.start : grabbed.end
         var d = time(atX: p.x) - startTime
-        snapLine = nil
+        let candidates = [edge + d]
         var snapTarget: Double?
-        if let s = snap([edge + d], to: project.snapTargets(excluding: ids) + [model.playhead]) {
+        if let s = snap(candidates, to: project.snapTargets(excluding: ids) + [model.playhead]) {
             d += s.delta
             snapTarget = s.target
         } else {
@@ -942,7 +958,7 @@ final class TimelineCanvas: NSView {
             hi = min(hi, range.upperBound)
         }
         let clamped = min(max(d, lo), max(lo, hi))
-        if clamped == d { snapLine = snapTarget }
+        showSnap(clamped == d ? snapTarget : nil, candidates: candidates)
         d = clamped
 
         var out: [UUID: Clip] = [:]
@@ -1006,9 +1022,9 @@ final class TimelineCanvas: NSView {
         let ids = Set(originals.map(\.id))
         let edge = left ? grabbed.start : grabbed.end
         var d = time(atX: p.x) - startTime
-        snapLine = nil
+        let candidates = [edge + d]
         var snapTarget: Double?
-        if let s = snap([edge + d], to: project.snapTargets(excluding: ids) + [model.playhead]) {
+        if let s = snap(candidates, to: project.snapTargets(excluding: ids) + [model.playhead]) {
             d += s.delta
             snapTarget = s.target
         } else {
@@ -1027,7 +1043,7 @@ final class TimelineCanvas: NSView {
             }
         }
         let clamped = min(max(d, lo), max(lo, hi))
-        if clamped == d { snapLine = snapTarget }
+        if clamped != d { snapTarget = nil }
 
         func result(_ d: Double) -> [UUID: Clip] {
             var edited: [UUID: Clip] = [:]
@@ -1044,9 +1060,10 @@ final class TimelineCanvas: NSView {
             return edited.merging(project.carried(by: edited)) { a, _ in a }
         }
         var out = result(clamped)
+        var blockedAt: Double?
         if !project.fits(out) {
             // Something carried along would hit a clip that isn't moving: go as far as fits.
-            snapLine = nil
+            snapTarget = nil
             var ok = 0.0, bad = clamped
             for _ in 0..<24 {
                 let mid = (ok + bad) / 2
@@ -1059,12 +1076,13 @@ final class TimelineCanvas: NSView {
             if found.isEmpty { found = project.trimBlockers(out) }
             var blockers: [UUID: Bool] = [:]
             for b in found { blockers[b.clipID] = b.isRightEdge }
-            if trimBlockers.isEmpty, !blockers.isEmpty { Self.tap() }
+            if !blockers.isEmpty { blockedAt = edge + ok }
             trimBlockers = blockers
             out = result(ok)
         } else {
             trimBlockers = [:]
         }
+        showSnap(snapTarget, candidates: candidates, blockedAt: blockedAt)
         overrides = out
         if let g = out[grabbed.id] {
             bubble = (Timecode.string(g.duration, fps: project.fps), CGPoint(x: p.x, y: p.y - 22))
@@ -1336,11 +1354,12 @@ final class TimelineCanvas: NSView {
         let duration = payloads.isEmpty ? 5 : payloads.reduce(0) { $0 + model.payloadDuration($1) }
         // Over the track headers (left of the first frame): the very start of the timeline, on the row it's over.
         var start = p.x < 0 ? 0 : max(0, time(atX: p.x))
-        if let s = snap([start, start + duration], to: project.snapTargets(excluding: []) + [model.playhead]), start + s.delta >= -1e-9 {
+        let candidates = [start, start + duration]
+        if let s = snap(candidates, to: project.snapTargets(excluding: []) + [model.playhead]), start + s.delta >= -1e-9 {
             start = max(0, start + s.delta)
-            snapLine = s.target
+            showSnap(s.target, candidates: candidates)
         } else {
-            snapLine = nil
+            showSnap(nil, candidates: candidates)
             start = project.snapFrame(start)
         }
 
@@ -1368,7 +1387,7 @@ final class TimelineCanvas: NSView {
         ghosts = []
         fileGhostLabel = nil
         dropInfo = nil
-        snapLine = nil
+        clearSnap()
         needsDisplay = true
     }
 
