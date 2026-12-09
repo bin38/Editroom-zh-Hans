@@ -119,15 +119,6 @@ final class TimelineCanvas: NSView {
     /// ⌥ held during a move: drop copies instead of moving the clips.
     private var duplicating = false
 
-    private static func tap() {
-        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-    }
-
-    private func showTrimSnap(_ target: Double?) {
-        if let target, target != snapLine { Self.tap() }
-        snapLine = target
-    }
-
     private var cutHover: (id: UUID, time: Double)?
     private var marquee: CGRect?
     private var bubble: (text: String, point: CGPoint)?
@@ -943,7 +934,7 @@ final class TimelineCanvas: NSView {
             hi = min(hi, range.upperBound)
         }
         let clamped = min(max(d, lo), max(lo, hi))
-        if clamped == d { showTrimSnap(snapTarget) }
+        if clamped == d { snapLine = snapTarget }
         d = clamped
 
         var out: [UUID: Clip] = [:]
@@ -1028,7 +1019,7 @@ final class TimelineCanvas: NSView {
             }
         }
         let clamped = min(max(d, lo), max(lo, hi))
-        if clamped == d { showTrimSnap(snapTarget) }
+        if clamped == d { snapLine = snapTarget }
 
         func result(_ d: Double) -> [UUID: Clip] {
             var edited: [UUID: Clip] = [:]
@@ -1060,7 +1051,6 @@ final class TimelineCanvas: NSView {
             if found.isEmpty { found = project.trimBlockers(out) }
             var blockers: [UUID: Bool] = [:]
             for b in found { blockers[b.clipID] = b.isRightEdge }
-            if trimBlockers.isEmpty, !blockers.isEmpty { Self.tap() }
             trimBlockers = blockers
             out = result(ok)
         } else {
