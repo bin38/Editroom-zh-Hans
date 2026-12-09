@@ -111,13 +111,8 @@ final class TimelineCanvas: NSView {
     /// which would otherwise read "Missing").
     private var fileGhostLabel: String?
     private var hover: (id: UUID, zone: Zone)?
-    /// Where the current drag has snapped to. Trims and drops can give a light tap on the trackpad.
-    private var snapLine: Double? {
-        didSet {
-            if case .move = drag { return }
-            if let s = snapLine, s != oldValue { Self.tap() }
-        }
-    }
+    /// Where the current drag has snapped to.
+    private var snapLine: Double?
     /// While dragging the playhead, the time shown beside it on the ruler.
     private var scrubReadout: Double?
     private var lastShownTime: Double?
@@ -127,6 +122,12 @@ final class TimelineCanvas: NSView {
     private static func tap() {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     }
+
+    private func showTrimSnap(_ target: Double?) {
+        if let target, target != snapLine { Self.tap() }
+        snapLine = target
+    }
+
     private var cutHover: (id: UUID, time: Double)?
     private var marquee: CGRect?
     private var bubble: (text: String, point: CGPoint)?
@@ -942,7 +943,7 @@ final class TimelineCanvas: NSView {
             hi = min(hi, range.upperBound)
         }
         let clamped = min(max(d, lo), max(lo, hi))
-        if clamped == d { snapLine = snapTarget }
+        if clamped == d { showTrimSnap(snapTarget) }
         d = clamped
 
         var out: [UUID: Clip] = [:]
@@ -1027,7 +1028,7 @@ final class TimelineCanvas: NSView {
             }
         }
         let clamped = min(max(d, lo), max(lo, hi))
-        if clamped == d { snapLine = snapTarget }
+        if clamped == d { showTrimSnap(snapTarget) }
 
         func result(_ d: Double) -> [UUID: Clip] {
             var edited: [UUID: Clip] = [:]
