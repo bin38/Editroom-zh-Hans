@@ -3613,6 +3613,24 @@ enum SelfTest {
             ok = ok && good
         }
         ok = equalizerChecks(project: project, media: media) && ok
+        do {
+            // Apple Log with a .cube look made for Log keeps its Log image; anything else is converted as before.
+            let rt = MediaRuntime(asset: AVURLAsset(url: URL(fileURLWithPath: "/dev/null")))
+            rt.sourceColor = .appleLog
+            var clip = Clip(trackID: UUID(), kind: .video, start: 0, duration: 1)
+            let old = try? JSONDecoder().decode(ColorGrade.self, from: Data(#"{"look":"/tmp/x.cube"}"#.utf8))
+            clip.grade = old
+            let before = rt.color(for: clip) == .appleLog
+            clip.grade?.lookIsLog = true
+            let keeps = rt.color(for: clip) == .standard
+            clip.grade?.off = true
+            let offConverts = rt.color(for: clip) == .appleLog
+            clip.grade?.off = false; clip.grade?.look = "Warm film"
+            let builtIn = rt.color(for: clip) == .appleLog
+            let good = before && keeps && offConverts && builtIn
+            log("LOG LOOK \(good ? "OK" : "FAIL") oldProjects=\(before) keeps=\(keeps) gradeOff=\(offConverts) builtIn=\(builtIn)")
+            ok = ok && good
+        }
         ok = captionStyle() && ok
         ok = await alphaCheck(outDir) && ok
         log(ok ? "SELFTEST OK" : "SELFTEST FAIL")
