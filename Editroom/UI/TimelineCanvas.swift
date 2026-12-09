@@ -111,9 +111,10 @@ final class TimelineCanvas: NSView {
     /// which would otherwise read "Missing").
     private var fileGhostLabel: String?
     private var hover: (id: UUID, zone: Zone)?
-    /// Where the current drag has snapped to. Landing on a new edge gives a light tap on the trackpad.
+    /// Where the current drag has snapped to. Trims and drops can give a light tap on the trackpad.
     private var snapLine: Double? {
         didSet {
+            if case .move = drag { return }
             if let s = snapLine, s != oldValue { Self.tap() }
         }
     }
@@ -122,7 +123,6 @@ final class TimelineCanvas: NSView {
     private var lastShownTime: Double?
     /// ⌥ held during a move: drop copies instead of moving the clips.
     private var duplicating = false
-    private var lastScrubSnap: Double?
 
     private static func tap() {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
@@ -810,17 +810,13 @@ final class TimelineCanvas: NSView {
         marquee = nil
         bubble = nil
         scrubReadout = nil
-        lastScrubSnap = nil
         needsDisplay = true
         updateHover(at: convert(event.locationInWindow, from: nil))
     }
 
     private func scrub(to p: CGPoint) {
         var t = max(0, time(atX: p.x))
-        let s = snap([t], to: model.project.snapTargets(excluding: []), pixels: 6)
-        if let s { t += s.delta }
-        if let target = s?.target, target != lastScrubSnap { Self.tap() }
-        lastScrubSnap = s?.target
+        if let s = snap([t], to: model.project.snapTargets(excluding: []), pixels: 6) { t += s.delta }
         model.scrub(to: t)
         model.scrubSound(at: model.playhead)
         scrubReadout = model.playhead
@@ -834,8 +830,6 @@ final class TimelineCanvas: NSView {
         let ids = Set(originals.map(\.id))
         let minStart = originals.map(\.start).min() ?? 0
         var dt = max(time(atX: p.x) - startTime, -minStart)
-        snapLine = nil
-        var snapped = false
         var candidates: [Double] = []
         for c in originals {
             candidates.append(c.start + dt)
@@ -846,9 +840,8 @@ final class TimelineCanvas: NSView {
         if let s = snap(candidates, to: project.snapTargets(excluding: duplicating ? [] : ids) + [model.playhead]), minStart + dt + s.delta >= -1e-9 {
             dt += s.delta
             snapLine = s.target
-            snapped = true
-        }
-        if !snapped {
+        } else {
+            snapLine = nil
             dt = max(project.snapFrame(grabbed.start + dt) - grabbed.start, -minStart)
         }
 
