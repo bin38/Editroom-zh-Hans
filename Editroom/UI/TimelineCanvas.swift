@@ -111,22 +111,14 @@ final class TimelineCanvas: NSView {
     /// which would otherwise read "Missing").
     private var fileGhostLabel: String?
     private var hover: (id: UUID, zone: Zone)?
-    /// Where the current drag has snapped to. Landing on a new edge gives a light tap on the trackpad.
-    private var snapLine: Double? {
-        didSet {
-            if let s = snapLine, s != oldValue { Self.tap() }
-        }
-    }
+    /// Where the current drag has snapped to.
+    private var snapLine: Double?
     /// While dragging the playhead, the time shown beside it on the ruler.
     private var scrubReadout: Double?
     private var lastShownTime: Double?
     /// ⌥ held during a move: drop copies instead of moving the clips.
     private var duplicating = false
-    private var lastScrubSnap: Double?
 
-    private static func tap() {
-        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-    }
     private var cutHover: (id: UUID, time: Double)?
     private var marquee: CGRect?
     private var bubble: (text: String, point: CGPoint)?
@@ -146,7 +138,7 @@ final class TimelineCanvas: NSView {
     /// The track headers beside the timeline, in window coordinates: a drop over them lands at the start of that row.
     var headersInWindow: CGRect {
         let frame = convert(bounds, to: nil)
-        return CGRect(x: frame.minX - TimelineLayout.headerWidth - 1, y: frame.minY, width: TimelineLayout.headerWidth + 1, height: frame.height)
+        return CGRect(x: frame.minX - TimelineLayout.headerWidth(self.model) - 1, y: frame.minY, width: TimelineLayout.headerWidth(self.model) + 1, height: frame.height)
     }
 
     /// The window's timeline, for the magic overlay.
@@ -192,8 +184,8 @@ final class TimelineCanvas: NSView {
             MainActor.assumeIsolated {
                 guard let self, let window = self.window, event.window === window else { return event }
                 let frame = self.convert(self.bounds, to: nil)
-                let headers = CGRect(x: frame.minX - TimelineLayout.headerWidth - 1, y: frame.minY,
-                                     width: TimelineLayout.headerWidth + 1, height: frame.height)
+                let headers = CGRect(x: frame.minX - TimelineLayout.headerWidth(self.model) - 1, y: frame.minY,
+                                     width: TimelineLayout.headerWidth(self.model) + 1, height: frame.height)
                 guard headers.contains(event.locationInWindow) else { return event }
                 if event.type == .magnify { self.magnify(with: event) } else { self.scrollWheel(with: event) }
                 return nil
@@ -810,17 +802,13 @@ final class TimelineCanvas: NSView {
         marquee = nil
         bubble = nil
         scrubReadout = nil
-        lastScrubSnap = nil
         needsDisplay = true
         updateHover(at: convert(event.locationInWindow, from: nil))
     }
 
     private func scrub(to p: CGPoint) {
         var t = max(0, time(atX: p.x))
-        let s = snap([t], to: model.project.snapTargets(excluding: []), pixels: 6)
-        if let s { t += s.delta }
-        if let target = s?.target, target != lastScrubSnap { Self.tap() }
-        lastScrubSnap = s?.target
+        if let s = snap([t], to: model.project.snapTargets(excluding: []), pixels: 6) { t += s.delta }
         model.scrub(to: t)
         model.scrubSound(at: model.playhead)
         scrubReadout = model.playhead
@@ -834,8 +822,6 @@ final class TimelineCanvas: NSView {
         let ids = Set(originals.map(\.id))
         let minStart = originals.map(\.start).min() ?? 0
         var dt = max(time(atX: p.x) - startTime, -minStart)
-        snapLine = nil
-        var snapped = false
         var candidates: [Double] = []
         for c in originals {
             candidates.append(c.start + dt)
@@ -846,9 +832,8 @@ final class TimelineCanvas: NSView {
         if let s = snap(candidates, to: project.snapTargets(excluding: duplicating ? [] : ids) + [model.playhead]), minStart + dt + s.delta >= -1e-9 {
             dt += s.delta
             snapLine = s.target
-            snapped = true
-        }
-        if !snapped {
+        } else {
+            snapLine = nil
             dt = max(project.snapFrame(grabbed.start + dt) - grabbed.start, -minStart)
         }
 
@@ -1066,7 +1051,6 @@ final class TimelineCanvas: NSView {
             if found.isEmpty { found = project.trimBlockers(out) }
             var blockers: [UUID: Bool] = [:]
             for b in found { blockers[b.clipID] = b.isRightEdge }
-            if trimBlockers.isEmpty, !blockers.isEmpty { Self.tap() }
             trimBlockers = blockers
             out = result(ok)
         } else {
@@ -1233,11 +1217,8 @@ final class TimelineCanvas: NSView {
             }
             // Captions from what's said in the clip's sound.
             if !model.project.captionTargets(model.selection).isEmpty {
-                if model.hasCaptions(model.selection) {
-                    menu.addItem(ActionItem("移除字幕") { model.removeCaptions() })
-                } else {
-                    menu.addItem(ActionItem("添加字幕", enabled: Transcripts.available) { model.addCaptions() })
-                }
+                let title = model.captionsMenuTitle
+                menu.addItem(ActionItem(title, enabled: title == "移除字幕" || Transcripts.available) { model.captionsFromMenu() })
             }
             if h.clip.fadeIn > 0 || h.clip.fadeOut > 0 {
                 menu.addItem(ActionItem("移除淡入淡出") {
@@ -1443,6 +1424,7 @@ final class TimelineCanvas: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        defer { regradeLater() }
         let project = model.project
         layout = TimelineLayout(project: project, rowHeight: view.rowHeight)
         let ruler = TimelineLayout.ruler
@@ -2131,15 +2113,56 @@ final class TimelineCanvas: NSView {
     /// Thumbnails with their clip's grade applied, so the timeline shows clips as they'll look.
     private var gradedThumbs: [GradedKey: (source: CGImage, graded: CGImage, used: Int)] = [:]
     private var gradedClock = 0
+    /// Each thumbnail's newest grade, shown while a grade being dragged catches up.
+    private var latestGraded: [ObjectIdentifier: (source: CGImage, graded: CGImage)] = [:]
+    /// Thumbnails whose grade changed, regraded together off the main thread (so a grade being dragged reaches the
+    /// viewer first) and swapped in at once.
+    private var regradeQueue: [ObjectIdentifier: (key: GradedKey, source: CGImage, image: CIImage)] = [:]
+    private var regrading = false
+
+    private func regradeLater() {
+        guard !regrading, !regradeQueue.isEmpty else { return }
+        regrading = true
+        let jobs = Array(regradeQueue.values)
+        regradeQueue.removeAll()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let done = jobs.compactMap { job in
+                TimelineCompositor.context.createCGImage(job.image, from: CGRect(x: 0, y: 0, width: job.source.width, height: job.source.height),
+                                                         format: .RGBA8, colorSpace: job.source.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!)
+                    .map { (job.key, job.source, $0) }
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    for (key, source, graded) in done { self.store(key, source, graded) }
+                    self.regrading = false
+                    self.needsDisplay = true
+                }
+            }
+        }
+    }
+
+    private func store(_ key: GradedKey, _ source: CGImage, _ graded: CGImage) {
+        // Evict the oldest half instead of wiping the entire cache at once (avoids visible re-grade stalls).
+        if gradedThumbs.count >= 600 {
+            let oldest = gradedThumbs.sorted { $0.value.used < $1.value.used }.prefix(300)
+            for (k, _) in oldest { gradedThumbs[k] = nil }
+        }
+        gradedThumbs[key] = (source, graded, gradedClock)
+        if latestGraded.count >= 600 { latestGraded.removeAll() }
+        latestGraded[ObjectIdentifier(source)] = (source, graded)
+    }
 
     /// A thumbnail as the clip will look: its Color, then Hue/Saturation and Levels, with the same colour tables the
     /// viewer and export use.
     private func graded(_ img: CGImage, _ clip: Clip) -> CGImage {
         let hs = clip.hueSaturation.flatMap { $0.on ? $0 : nil }, lv = clip.levels.flatMap { $0.on ? $0 : nil }
-        let cube = GradeBaker.cube(for: clip.grade)
+        let log = clip.assetID.flatMap { model.media.runtimes[$0] }?.color(for: clip).isLog == true
+        let camera = log ? SourceColor.Camera(clip.grade).onRec709 : nil
+        let cube = GradeBaker.cube(for: clip.grade, log: log)
         let adjust = ClipEffects.adjustTable(hueSaturation: hs, levels: lv)
-        guard cube != nil || adjust != nil else { return img }
-        let key = GradedKey(image: ObjectIdentifier(img), grade: cube == nil ? nil : clip.grade, hueSaturation: hs, levels: lv)
+        guard camera != nil || cube != nil || adjust != nil else { return img }
+        let key = GradedKey(image: ObjectIdentifier(img), grade: cube == nil && camera == nil ? nil : clip.grade, hueSaturation: hs, levels: lv)
         gradedClock += 1
         if var hit = gradedThumbs[key], hit.source === img {
             hit.used = gradedClock
@@ -2147,21 +2170,24 @@ final class TimelineCanvas: NSView {
             return hit.graded
         }
         var out = CIImage(cgImage: img)
+        if let camera {
+            out = out.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": 33, "inputCubeData": camera])
+        }
         if let cube {
             out = out.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": GradeCube.dimension, "inputCubeData": cube])
         }
         if let adjust {
             out = out.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": ClipEffects.adjustDimension, "inputCubeData": adjust])
         }
+        // Shown before with another grade: that stays up while the new one is made with the rest, off the main thread.
+        if let stale = latestGraded[ObjectIdentifier(img)], stale.source === img {
+            regradeQueue[ObjectIdentifier(img)] = (key, img, out)
+            return stale.graded
+        }
         guard let result = TimelineCompositor.context.createCGImage(out, from: CGRect(x: 0, y: 0, width: img.width, height: img.height),
                                                                     format: .RGBA8, colorSpace: img.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!)
         else { return img }
-        // Evict the oldest half instead of wiping the entire cache at once (avoids visible re-grade stalls).
-        if gradedThumbs.count >= 600 {
-            let oldest = gradedThumbs.sorted { $0.value.used < $1.value.used }.prefix(300)
-            for (k, _) in oldest { gradedThumbs[k] = nil }
-        }
-        gradedThumbs[key] = (img, result, gradedClock)
+        store(key, img, result)
         return result
     }
 
@@ -2183,6 +2209,7 @@ final class TimelineCanvas: NSView {
         guard visible.width > 0, asset.height > 0 else { return }
         let aspect = CGFloat(asset.width) / CGFloat(asset.height)
         let tileW = max(24, r.height * aspect)
+        let keepLog = model.media.runtimes[asset.id]?.sourceColor.isLog == true && c.grade?.keepsLog == true
         if c.isRamped {
             // Speed changes across it: evenly spaced frames from the clip's start, each showing the
             // footage playing at that moment, taken from a fixed grid of times in the file (so while a
@@ -2198,9 +2225,9 @@ final class TimelineCanvas: NSView {
                     let shown = c.playsBackwards ? asset.duration - s : s
                     return min(max(0, shown), max(0, asset.duration - 0.05))
                 }
-                if let img = model.media.thumbnail(asset: asset.id, time: at(k)) { return img }
+                if let img = model.media.thumbnail(asset: asset.id, time: at(k), keepLog: keepLog) { return img }
                 for d in [1.0, -1, 2, -2] {
-                    if let img = model.media.cachedThumbnail(asset: asset.id, time: at(k + d)) { return img }
+                    if let img = model.media.cachedThumbnail(asset: asset.id, time: at(k + d), keepLog: keepLog) { return img }
                 }
                 return nil
             }
@@ -2234,7 +2261,7 @@ final class TimelineCanvas: NSView {
             let tx = r.minX + CGFloat((ts - c.sourceStart) / c.speed) * pps
             let shown = c.playsBackwards ? asset.duration - ts : ts
             let sample = c.isFreeze ? c.sourceStart : min(max(0, shown), max(0, asset.duration - 0.05))
-            if let img = model.media.thumbnail(asset: asset.id, time: sample).map({ graded($0, c) }) {
+            if let img = model.media.thumbnail(asset: asset.id, time: sample, keepLog: keepLog).map({ graded($0, c) }) {
                 // Frames sit side by side with a 1pt dark gap, like a contact sheet.
                 drawImage(img, fill: CGRect(x: tx, y: r.minY, width: max(1, w - 1), height: r.height), ctx: ctx)
             }

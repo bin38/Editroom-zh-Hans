@@ -609,11 +609,8 @@ private struct MagicSettings: View {
     @ObservedObject var connect = AgentConnect.shared
     @AppStorage("magicEnabled") private var magicEnabled = true
     @AppStorage("magicShowWork") private var showWork = true
+    @ObservedObject var ai = MagicAgent.shared
 
-    /// Claude Code only when it's on this Mac.
-    private var apps: [AgentApp] {
-        [.chatgpt, .claude, .claudeCode].filter { $0 != .claudeCode || connect.states[$0] != .missing }
-    }
 
     var body: some View {
         ScrollView {
@@ -624,7 +621,7 @@ private struct MagicSettings: View {
                     SectionLabel(text: "智能剪辑")
                     VStack(spacing: 0) {
                         ToggleRow(title: "启用智能剪辑",
-                                  note: "在本机快速剪辑，或按要求交给 Claude 或 ChatGPT 剪辑。关闭后将隐藏智能剪辑按钮。",
+                                  note: "在本机快速剪辑，或让 Claude、ChatGPT、Gemini 按你的要求剪辑。关闭后隐藏智能剪辑按钮。",
                                   isOn: $magicEnabled, boxed: false)
                         Divider().overlay(Theme.stroke)
                         ToggleRow(title: "显示智能剪辑过程",
@@ -637,15 +634,19 @@ private struct MagicSettings: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel(text: "AI 应用")
+                    HStack {
+                        SectionLabel(text: "AI")
+                        Spacer()
+                        SectionLabel(text: "在智能剪辑中显示").padding(.trailing, 14)
+                    }
                     VStack(spacing: 0) {
-                        ForEach(Array(apps.enumerated()), id: \.element) { i, app in
+                        ForEach(Array(MagicAgent.Tab.allCases.enumerated()), id: \.element) { i, tab in
                             if i > 0 { Divider().overlay(Theme.stroke).padding(.leading, 58) }
-                            AppRow(app: app, state: connect.states[app] ?? .ready, connect: connect)
+                            AIRow(tab: tab, ai: ai, connect: connect, magicEnabled: magicEnabled)
                         }
                     }
                     .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.field))
-                    Text("已连接的应用使用你的 Claude 或 ChatGPT 订阅，无需 API 密钥。断开后，该应用将无法在 Editroom 中执行智能剪辑或接收外部剪辑请求。")
+                    Text("已连接的应用使用你的订阅，无需 API 密钥。断开后，Editroom 将停止接收该应用的智能剪辑和外部编辑请求。")
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.textFaint)
                         .fixedSize(horizontal: false, vertical: true)
@@ -764,89 +765,117 @@ private struct ToggleRow: View {
     }
 }
 
-private struct AppRow: View {
-    let app: AgentApp
-    let state: AgentConnect.State
-    let connect: AgentConnect
+/// An AI (or Local): whether it's connected, said by its name with a link to change it, and whether the Magic
+/// button shows it. Shown and not yet connected, its tab in the Magic button walks through connecting.
+private struct AIRow: View {
+    let tab: MagicAgent.Tab
+    @ObservedObject var ai: MagicAgent
+    @ObservedObject var connect: AgentConnect
+    let magicEnabled: Bool
 
-    private var icon: NSImage? {
-        let id: String? = switch app {
-        case .claude, .claudeCode: AgentConnect.claudeBundleID
-        case .chatgpt: AgentConnect.chatgptBundleIDs.first { AgentConnect.appURL($0) != nil }
-        }
-        guard let id, let url = AgentConnect.appURL(id) else { return nil }
-        return NSWorkspace.shared.icon(forFile: url.path)
-    }
-
-    private var note: String {
-        switch (app, state) {
-        case (_, .missing): "尚未在这台 Mac 上安装。"
-        case (_, .working): "请稍候…"
-        case (_, .failed(let message)): message
-        case (.claude, .ready):
-            connect.claudeAppOff && connect.claudeExtensionInstalled
-                ? "已断开。要从 Claude 中移除 Editroom，请前往 Claude 设置中的扩展页面。"
-                : "将 Editroom 作为扩展添加到 Claude。"
-        case (.claude, .waiting): "请在 Claude 中点按“Install”完成安装。"
-        case (.claude, .connected): "已连接。Claude 可以剪辑当前项目，智能剪辑也可以使用 Claude。"
-        case (.chatgpt, .ready): "将 Editroom 接入 Codex。"
-        case (.chatgpt, .connected): "已连接。ChatGPT 可通过 Codex 剪辑当前项目，智能剪辑也可以使用它。"
-        case (.claudeCode, .ready): "为所有项目将 Editroom 接入 Claude Code。"
-        case (.claudeCode, .connected): "已连接。新建的 Claude Code 会话可以剪辑当前项目。"
-        default: ""
-        }
+    private var state: AgentConnect.State {
+        guard let kind = tab.kind else { return .connected }
+        // Claude through the Claude app or Claude Code: connected either way.
+        if kind == .claude, connect.states[.claudeCode] == .connected, connect.states[.claude] != .connected,
+           connect.states[.claude] != .waiting { return .connected }
+        return connect.states[kind.app] ?? .ready
     }
 
     var body: some View {
+        let shown = ai.shownTabs, on = shown.contains(tab)
         HStack(spacing: 12) {
             Group {
-                if let icon { Image(nsImage: icon).resizable() } else {
-                    RoundedRectangle(cornerRadius: 7).fill(Theme.raised)
+                if let kind = tab.kind {
+                    AppLogo(kind: kind, size: 32).opacity(state == .missing ? 0.5 : 1)
+                } else {
+                    Image(systemName: "apple.logo").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                        .frame(width: 32, height: 32)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.well))
                 }
             }
-            .frame(width: 32, height: 32)
-            .opacity(state == .missing ? 0.5 : 1)
-
             VStack(alignment: .leading, spacing: 2) {
-                Text(app.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-                Text(note)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(isFailed ? Color(hex: 0xE5735C) : Theme.textDim)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Text(tab.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                    if tab.kind != nil { badge }
+                }
+                detail
             }
             Spacer(minLength: 12)
-            button
+            // The one thing to set here. The last one showing stays.
+            Toggle("", isOn: Binding(get: { on }, set: { want in
+                ai.shownTabs = want ? MagicAgent.Tab.allCases.filter { shown.contains($0) || $0 == tab } : shown.filter { $0 != tab }
+            }))
+            .toggleStyle(.switch)
+            .labelsHidden()
+            .controlSize(.small)
+            .tint(Theme.accent)
+            .disabled(!magicEnabled || (on && shown.count == 1))
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, 11)
     }
 
-    private var isFailed: Bool { if case .failed = state { true } else { false } }
-
-    @ViewBuilder private var button: some View {
-        switch state {
-        case .missing:
-            if let url = app.download {
-                PillButton(title: "获取 \(app.title)", prominent: false) { NSWorkspace.shared.open(url) }
-            }
-        case .working:
-            ProgressView().controlSize(.small).frame(width: 60)
-        case .waiting:
-            HStack(spacing: 6) {
-                PillButton(title: "取消", prominent: false) { connect.cancelWaiting() }
-                PillButton(title: "重新打开 Claude", prominent: false) { connect.reopenClaude() }
-            }
-        case .connected:
-            PillButton(title: "断开连接", prominent: false) { connect.disconnect(app) }
-        case .ready:
-            PillButton(title: "连接", prominent: true) {
-                // Connecting an app means letting AI apps in.
-                if !MCPServer.shared.enabled { MCPServer.shared.enabled = true }
-                connect.connect(app)
-            }
-        case .failed:
-            PillButton(title: "重试", prominent: true) { connect.connect(app) }
+    /// Connected: a green dot. Otherwise a quiet word or two.
+    @ViewBuilder private var badge: some View {
+        if state == .connected {
+            Circle().fill(Color(hex: 0x7FC48A)).frame(width: 7, height: 7).help("已连接")
+        } else {
+            Text(state == .missing ? "本机未安装" : "未连接")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Theme.textDim)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(Theme.ink.opacity(0.07)))
         }
+    }
+
+    /// What it goes through, and the one thing to do about its connection, as a link.
+    @ViewBuilder private var detail: some View {
+        if let kind = tab.kind {
+            let via = kind == .claude ? "Claude 应用" : kind == .gemini ? "Antigravity" : "ChatGPT 应用中的 Codex"
+            HStack(spacing: 4) {
+                switch state {
+                case .missing:
+                    link("下载 \(kind.app.title) 应用") { if let url = kind.app.download { NSWorkspace.shared.open(url) } }
+                case .working:
+                    note("请稍候…")
+                case .waiting:
+                    note("请在 Claude 应用中点击 Install 完成连接 ·")
+                    link("取消") { connect.cancelWaiting() }
+                case .failed(let why):
+                    Text(why).font(.system(size: 11.5)).foregroundStyle(Color(hex: 0xE5735C)).lineLimit(2)
+                    link("重试") { connect.connect(kind.app) }
+                case .connected where kind == .gemini && !ai.runnable(.gemini):
+                    note("要使用智能剪辑，还需")
+                    link("安装 Antigravity CLI") {
+                        if let url = URL(string: "https://antigravity.google/product/antigravity-cli") { NSWorkspace.shared.open(url) }
+                    }
+                case .connected:
+                    note("通过 \(via) ·")
+                    link("断开连接") { connect.disconnect(kind == .claude && connect.states[.claude] != .connected ? .claudeCode : kind.app) }
+                case .ready:
+                    note("通过 \(via) 使用你的 \(kind == .gemini ? "Google" : kind.name) 订阅 ·")
+                    link("连接") {
+                        // Connecting an app means letting AI apps in.
+                        if !MCPServer.shared.enabled { MCPServer.shared.enabled = true }
+                        connect.connect(kind.app)
+                    }
+                }
+            }
+        } else {
+            note("本机 Apple Intelligence")
+        }
+    }
+
+    private func note(_ s: String) -> some View {
+        Text(s).font(.system(size: 11.5)).foregroundStyle(Theme.textDim).lineLimit(1)
+    }
+
+    private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.text).underline()
+        }
+        .buttonStyle(.plain)
     }
 }
 

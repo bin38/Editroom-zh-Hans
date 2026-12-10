@@ -53,6 +53,7 @@ final class AudioStream: @unchecked Sendable {
         var rate: Double
         var needsSpectral: Bool
         var signature: Int
+        var clipBoost: Float = 1
     }
 
     /// How far ahead of what's heard the sound is queued: enough to ride out a busy moment, little
@@ -76,8 +77,10 @@ final class AudioStream: @unchecked Sendable {
         var rate: Double
         var needsSpectral: Bool
         var signature: Int
-        /// Extra linear boost above 0 dB (> 1.0), applied to float PCM buffers before enqueuing.
+        /// Extra linear boost above 0 dB (> 1.0) from `track.gainDB`, applied to float PCM buffers before enqueuing.
         var boost: Float = 1
+        /// Headroom factor (> 1.0) divided out of `AVAudioMix` when clips on this lane have positive `clip.gainDB`.
+        var clipBoost: Float = 1
         var feed: Feed?
         /// Where the last non-silent queued sound ends on `renderer`, in render and timeline time.
         var queuedEnd: (render: CMTime, media: CMTime)?
@@ -89,12 +92,17 @@ final class AudioStream: @unchecked Sendable {
         /// Set on a live handoff so `pump()` decodes and enqueues the first buffer immediately instead of
         /// waiting for `limit` to catch up to `readEnd`.
         var needsPrime = false
+        /// Its clips' equalizers. It stays with the lane from one reader to the next, so an edit made while playing
+        /// doesn't click.
+        let equalizer = EqualizerFilter()
+        var spans: [EqualizerSpan] = []
 
         init(_ config: LaneConfig) {
             tracks = config.tracks
             rate = config.rate
             needsSpectral = config.needsSpectral
             signature = config.signature
+            clipBoost = config.clipBoost
         }
     }
 
@@ -175,6 +183,8 @@ final class AudioStream: @unchecked Sendable {
     private var audible: [UUID: Bool] = [:]
     /// Per-track linear gain (from track.gainDB); attenuation goes straight to renderer.volume, boost (>1) to PCM.
     private var trackGains: [UUID: Float] = [:]
+    /// Clips' equalizers, by track.
+    private var equalizers: [UUID: [EqualizerSpan]] = [:]
     /// Where each stretch of render time starts, for telling which timeline time is being heard.
     private var stretches: [(render: CMTime, offset: CMTime)] = []
     private var playing = false
@@ -287,6 +297,7 @@ final class AudioStream: @unchecked Sendable {
                     } else if lane.feed == nil, lane.queuedEnd.map({ $0.render <= now }) ?? true {
                         // Already finished draining: recycle its warm renderer without detaching from synchronizer.
                         lane.renderer.flush()
+                        lane.equalizer.reset()
                         lane.queuedEnd = nil
                         lane.readEnd = nil
                         self.spareRenderers.append(lane.renderer)
@@ -302,11 +313,12 @@ final class AudioStream: @unchecked Sendable {
                 if let lane = self.lanes[id] {
                     let wasEmpty = lane.tracks.isEmpty
                     let changed = lane.signature != t.signature || lane.rate != t.rate || lane.needsSpectral != t.needsSpectral
-                        || wasEmpty != t.tracks.isEmpty
+                        || abs(lane.clipBoost - t.clipBoost) > 1e-4 || wasEmpty != t.tracks.isEmpty
                     lane.tracks = t.tracks
                     lane.rate = t.rate
                     lane.needsSpectral = t.needsSpectral
                     lane.signature = t.signature
+                    lane.clipBoost = t.clipBoost
                     if t.tracks.isEmpty {
                         if self.playing {
                             if !wasEmpty { emptying.append(lane) }
@@ -326,6 +338,7 @@ final class AudioStream: @unchecked Sendable {
                         self.synchronizer.addRenderer(lane.renderer)
                     }
                     self.applyGain(id, to: lane)
+                    lane.spans = self.equalizers[id] ?? []
                     self.lanes[id] = lane
                     if self.playing, !t.tracks.isEmpty { joining.append(lane) }
                 }
@@ -374,6 +387,7 @@ final class AudioStream: @unchecked Sendable {
         lane.queuedEnd = nil
         lane.readEnd = nil
         lane.renderer.flush()
+        lane.equalizer.reset()
     }
 
     /// Applies audibility (mute/solo) and per-track gain: <= 0 dB goes straight to the hardware renderer volume
@@ -407,6 +421,17 @@ final class AudioStream: @unchecked Sendable {
         }
     }
 
+    /// Clips' equalizers. Playing, a change is heard as soon as what's already queued has played, like a boost;
+    /// paused, from the next start.
+    func setEqualizers(_ spans: [UUID: [EqualizerSpan]]) {
+        queue.async {
+            guard spans != self.equalizers else { return }
+            self.equalizers = spans
+            for (id, lane) in self.lanes { lane.spans = spans[id] ?? [] }
+            if !self.playing && self.primed != nil { self.clearPrime() }
+        }
+    }
+
     /// What's looped (nil: nothing). Playing, it takes effect from what's queued next.
     func setLoop(_ span: (start: Double, end: Double)?) {
         queue.async {
@@ -435,6 +460,7 @@ final class AudioStream: @unchecked Sendable {
             lane.queuedEnd = nil
             lane.readEnd = nil
             lane.renderer.flush()
+            lane.equalizer.reset()
         }
     }
 
@@ -465,6 +491,7 @@ final class AudioStream: @unchecked Sendable {
                 lane.queuedEnd = nil
                 lane.readEnd = nil
                 lane.renderer.flush()
+                lane.equalizer.reset()
             }
             for r in self.spareRenderers { r.flush() }
             while self.spareRenderers.count < Self.sparePoolSize {
@@ -553,6 +580,7 @@ final class AudioStream: @unchecked Sendable {
             for lane in self.lanes.values {
                 lane.feed?.reader.cancelReading()
                 lane.renderer.flush()
+                lane.equalizer.reset()
             }
             for r in self.spareRenderers { r.flush() }
             // Top up the spare pool before starting the synchronizer so creating new tracks while playing
@@ -618,6 +646,7 @@ final class AudioStream: @unchecked Sendable {
             // Renderers of tracks that went while playing go now (or return to the spare pool).
             for (id, lane) in self.lanes where !self.wanted.contains(id) {
                 lane.renderer.flush()
+                lane.equalizer.reset()
                 if self.spareRenderers.count < Self.sparePoolSize {
                     self.spareRenderers.append(lane.renderer)
                 } else {
@@ -638,6 +667,7 @@ final class AudioStream: @unchecked Sendable {
                 lane.held = nil
                 lane.needsPrime = false
                 lane.renderer.flush()
+                lane.equalizer.reset()
                 lane.queuedEnd = nil
                 lane.readEnd = nil
             }
@@ -776,7 +806,11 @@ final class AudioStream: @unchecked Sendable {
                     // Skip all-zero gap buffers emitted by AVAssetReaderAudioMixOutput across empty timeline
                     // ranges so an idle track never queues future silence ahead of another track's handoff.
                     if !Self.isSilent(h.buffer) {
-                        if abs(lane.boost - 1) > 1e-4 { Self.applyBoost(lane.boost, to: h.buffer) }
+                        let totalBoost = lane.boost * lane.clipBoost
+                        if abs(totalBoost - 1) > 1e-4 { Self.applyBoost(totalBoost, to: h.buffer) }
+                        if !lane.spans.isEmpty || !lane.equalizer.passes {
+                            Self.equalize(h.buffer, lane.equalizer, spans: lane.spans, at: h.media.seconds)
+                        }
                         lane.renderer.enqueue(h.buffer)
                         lane.queuedEnd = nextEnd
                     }
@@ -868,6 +902,30 @@ final class AudioStream: @unchecked Sendable {
         base.withMemoryRebound(to: Float.self, capacity: Int(count)) { floats in
             vDSP_vsmul(floats, 1, &g, floats, 1, count)
         }
+    }
+
+    /// Runs 32-bit float interleaved samples that start at timeline time `at` through the clips' equalizers, in place.
+    static func equalize(_ buffer: CMSampleBuffer, _ filter: EqualizerFilter, spans: [EqualizerSpan], at: Double) {
+        guard let block = CMSampleBufferGetDataBuffer(buffer), let format = CMSampleBufferGetFormatDescription(buffer),
+              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee else { return }
+        let channels = Int(asbd.mChannelsPerFrame), rate = asbd.mSampleRate
+        let frames = CMBlockBufferGetDataLength(block) / (MemoryLayout<Float>.size * max(1, channels))
+        guard channels > 0, frames > 0 else { return }
+        var length = 0, total = 0
+        var ptr: UnsafeMutablePointer<CChar>?
+        if CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: &length, totalLengthOut: &total, dataPointerOut: &ptr) == kCMBlockBufferNoErr,
+           let base = ptr, length == total {
+            base.withMemoryRebound(to: Float.self, capacity: frames * channels) {
+                filter.process($0, frames: frames, channels: channels, rate: rate, at: at, spans: spans)
+            }
+            return
+        }
+        // In pieces: out to one run of memory, and back.
+        var copy = [Float](repeating: 0, count: frames * channels)
+        let bytes = copy.count * MemoryLayout<Float>.size
+        guard copy.withUnsafeMutableBytes({ CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: bytes, destination: $0.baseAddress!) }) == kCMBlockBufferNoErr else { return }
+        copy.withUnsafeMutableBufferPointer { filter.process($0.baseAddress!, frames: frames, channels: channels, rate: rate, at: at, spans: spans) }
+        _ = copy.withUnsafeBytes { CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes) }
     }
 
     /// The part of a buffer before timeline time `until` (nil if none of it is).

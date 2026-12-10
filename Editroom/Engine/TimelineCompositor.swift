@@ -42,10 +42,13 @@ struct RenderLayer {
     let inCurve: FadeCurve
     let outCurve: FadeCurve
     let source: Source
+    let clipID: UUID
     /// Baked colour cube for this clip's grade, if it has one.
     let cube: Data?
     /// How the source file's picture is encoded; HDR and Log are converted to Rec.709 first.
     let color: SourceColor
+    /// A Log clip's Exposure, Temperature and Highlights, applied in its conversion.
+    let camera: SourceColor.Camera
     let transform: ClipTransform?
     /// Added effects that are on (nil when there's none, or it's switched off).
     let mask: ClipMask?
@@ -57,13 +60,18 @@ struct RenderLayer {
     let scrub: ScrubSource?
     /// True when the fitted source fills the entire canvas with no transparent edges (enables opaque occlusion culling).
     let fillsCanvas: Bool
+    /// MetalFX's spatial scaler produces opaque output; transparent footage uses the ordinary resize.
+    let hasAlpha: Bool
 
     init(clip: Clip, source: Source, cube: Data? = nil, color: SourceColor = .standard, plan: TransitionPlan = TransitionPlan(),
-         scrub: ScrubSource? = nil, fillsCanvas: Bool = false) {
+         scrub: ScrubSource? = nil, fillsCanvas: Bool = false, hasAlpha: Bool = false) {
         self.scrub = scrub
         self.fillsCanvas = fillsCanvas
+        self.hasAlpha = hasAlpha
+        clipID = clip.id
         self.cube = cube
         self.color = color
+        camera = color.isLog ? SourceColor.Camera(clip.grade) : SourceColor.Camera()
         transform = clip.transform.flatMap { $0.isIdentity ? nil : $0 }
         // Titles and sound have no effects.
         let effects = clip.kind == .video || clip.kind == .image || clip.kind == .solid
@@ -270,6 +278,8 @@ class TimelineCompositor: NSObject, AVVideoCompositing {
         let t = request.compositionTime.seconds + 1e-4
         // HDR: the frame's values as they are; what they mean (HLG or Rec.709) is said per layer below.
         let raw: [CIImageOption: Any]? = instruction.hdr ? [.colorSpace: NSNull()] : nil
+        var pictures: [UUID: CIImage] = [:]
+        defer { lastLock.lock(); last = (t, pictures); lastLock.unlock() }
         return compose(instruction, at: t, output: request.renderContext.size) { _, layer in
             let buffer: CVPixelBuffer?
             switch layer.source {
@@ -278,8 +288,19 @@ class TimelineCompositor: NSObject, AVVideoCompositing {
             case .decoded(let frames, _, let limit, let clock): buffer = frames.frame(at: clock.source(at: t - 1e-4), limit: limit)
             default: buffer = nil
             }
-            return buffer.map { CIImage(cvPixelBuffer: $0, options: raw) }
+            let image = buffer.map { CIImage(cvPixelBuffer: $0, options: raw) }
+            pictures[layer.clipID] = image
+            return image
         }
+    }
+
+    /// The last frame's pictures, by clip, as they came from the files: a grade changed while paused redraws them
+    /// at once instead of waiting for the frame to be decoded again.
+    private static let lastLock = NSLock()
+    nonisolated(unsafe) private static var last: (time: Double, pictures: [UUID: CIImage])?
+    static var lastPictures: (time: Double, pictures: [UUID: CIImage])? {
+        lastLock.lock(); defer { lastLock.unlock() }
+        return last
     }
 
     /// The frame at timeline time `t`: every layer showing then, bottom first. `picture` gives a video
@@ -319,7 +340,7 @@ class TimelineCompositor: NSObject, AVVideoCompositing {
                 let e = src.extent
                 guard e.width > 0, e.height > 0 else { continue }
                 let s = min(size.width / e.width, size.height / e.height)
-                if instruction.upscale, s > 1.01,
+                if instruction.upscale, !layer.hasAlpha, s > 1.01,
                    let up = Upscaler.shared.upscale(src.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY)),
                                                     to: CGSize(width: e.width * s, height: e.height * s), slot: index, context: context) {
                     // Enlarged with detail rebuilt, then centred as the plain fit would be.
@@ -332,7 +353,7 @@ class TimelineCompositor: NSObject, AVVideoCompositing {
                     image = src.transformed(by: CGAffineTransform(a: s, b: 0, c: 0, d: s, tx: tx, ty: ty))
                 }
                 // After scaling, so a 4K source is converted at the output's size.
-                image = layer.color.toRec709(image)
+                image = layer.color.toRec709(image, camera: layer.camera)
                 // HDR: HDR clips are HLG (PQ arrives as HLG); SDR and Log (Rec.709 by now) go in at standard white.
                 if instruction.hdr { image = image.matchedToWorkingSpace(from: layer.color.isHDR ? hlg : rec709) ?? image }
             case .image(let img):

@@ -163,7 +163,8 @@ final class MCPServer: ObservableObject {
             let info = (json["params"] as? [String: Any])?["clientInfo"] as? [String: Any]
             // Magic's own agent isn't listed as a connected app.
             if draftToken == nil {
-                clients[session!] = Client(id: session!, name: Self.displayName(info?["name"] as? String ?? "Agent"), lastSeen: Date())
+                clients[session!] = Client(id: session!, name: req.headers["x-editroom-from"] == "antigravity" ? "Antigravity"
+                                                     : Self.displayName(info?["name"] as? String ?? "Agent"), lastSeen: Date())
             }
         } else if draftToken == nil, let s = session {
             if clients[s] == nil { clients[s] = Client(id: s, name: "Agent", lastSeen: Date()) }
@@ -364,7 +365,7 @@ enum MCPHandler {
         case "detach_audio": return on("正在分离音频", clip())
         case "set_transition": return "正在添加转场"
         case "set_transform": return on("正在调整构图", clip())
-        case "set_title_style": return "正在设置标题样式"
+        case "set_title_style": return (args["clip_ids"] as? [String]).map { Set($0).count > 1 } == true ? "正在批量设置标题样式" : "正在设置标题样式"
         case "set_sequence": return "正在设置序列"
         case "add_track", "set_track": return "正在整理轨道"
         case "set_marker", "delete_markers": return "正在调整标记"

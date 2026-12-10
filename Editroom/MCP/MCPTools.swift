@@ -91,12 +91,28 @@ enum MCPTools {
                   "around": num("The speed before and after (default 1)."),
                   "remove": ["type": "boolean", "description": "Take the clip's ramp away (its speed stays)."]],
                  required: ["clip_id"]),
-            tool("set_captions", "设置字幕", "Captions from what's said: a caption track above the video shows the words of each captioned clip in short phrases, timed to the speech, and follows every trim and move of those clips. Give clip_ids to caption those clips' speech (a video's sound is its linked audio clip); with none, every clip of people talking is captioned (sound from video files and voiceover tracks, not music). Also sets the captions' style, and with edit fixes captions: a misheard word, a name spelled right, or a caption taken out. remove: true takes captions off clip_ids, or removes the caption track with none. Returns the captions.",
+            tool("set_captions", "设置字幕", "Captions from what's said: a caption track above the video shows the words of each captioned clip in short phrases, timed to the speech, and follows every trim and move of those clips. Give clip_ids to caption those clips' speech (a video's sound is its linked audio clip); with none, every clip of people talking is captioned (sound from video files and voiceover tracks, not music). Also sets the look every caption shares (font, size, colors, shadow, where they sit, words appearing as they're said), and with edit fixes captions: a misheard word, a name spelled right, or a caption taken out. remove: true takes captions off clip_ids, or removes the caption track with none. Returns the captions.",
                  ["clip_ids": ["type": "array", "items": ["type": "string"], "description": "Clips whose speech to caption (or un-caption with remove)."],
                   "remove": ["type": "boolean", "description": "Take captions off instead."],
-                  "size": num("Text size, 28...140 (default 64)."),
+                  "size": num("Text size, 28...400, in points for a frame 1080 pixels on its shorter side (default 64)."),
                   "position": num("Where they sit, 0.1 (top) to 0.95 (bottom) of the frame (default 0.78)."),
                   "highlight": ["type": "boolean", "description": "Light up each word as it's said (default true)."],
+                  "font": str("A font family on this Mac, or \"system\" (the default)."),
+                  "bold": ["type": "boolean", "description": "Bold (default true)."],
+                  "tracking": num("Space between letters, as a percentage of the size, -50...100 (default 0)."),
+                  "color": str("The words' color, hex (default #FFFFFF)."),
+                  "highlight_color": str("The color of the word being said, hex."),
+                  "outline": ["type": "boolean", "description": "A dark edge around the letters (default true)."],
+                  "outline_color": str("Hex (default #000000)."),
+                  "shadow": ["type": "boolean", "description": "A drop shadow, on or off (default off)."],
+                  "shadow_color": str("Hex (default #000000; turns the shadow on)."),
+                  "shadow_opacity": num("0...1 (default 0.6; turns the shadow on)."),
+                  "shadow_blur": num("Softness, 0...60 in the size's points (default 14; turns the shadow on)."),
+                  "shadow_distance": num("How far it falls, 0...60 in the size's points (default 5; turns the shadow on)."),
+                  "shadow_angle": num("Which way it falls, degrees clockwise from straight up: 90 right, 180 down (default 180; turns the shadow on)."),
+                  "align": str("left, center (default) or right."),
+                  "x": num("Where they sit across the frame, 0 (left) to 1 (right): the middle of centered captions, the edge of left or right ones (default 0.5, or 0.07 for left and 0.93 for right)."),
+                  "reveal": ["type": "boolean", "description": "Each word appears as it's said, instead of the whole caption at once (default false)."],
                   "hidden": ["type": "boolean", "description": "Hide or show the caption track (hidden captions aren't exported)."],
                   "edit": ["type": "array", "description": "Captions to change, each found by a timeline time inside it (as set_captions or get_project return them): the words it should say, or \"\" to take it out. The caption keeps its time.",
                            "items": ["type": "object", "properties": ["at": ["type": "number", "description": "Timeline seconds inside the caption."],
@@ -111,7 +127,8 @@ enum MCPTools {
                   "shadows_level": num("Brightness of the darks, -100...100: lift (positive) or crush them, the rest barely moves."),
                   "midtones_level": num("Brightness of the middle tones, -100...100, like gamma."),
                   "highlights_level": num("Brightness of the brights, -100...100: pull them down (negative) or push them up."),
-                  "enabled": ["type": "boolean", "description": "false switches the grade off without losing it (not shown or exported); true switches it back on."]], required: ["clip_ids"]),
+                  "enabled": ["type": "boolean", "description": "false switches the grade off without losing it (not shown or exported); true switches it back on."],
+                  "look_expects": str("For Apple Log footage with a .cube look: \"log\" (the default once a .cube is set) gives the look the original Log image, \"rec709\" one already converted, for a LUT made for normal video.")], required: ["clip_ids"]),
             tool("list_looks", "浏览滤镜", "The built-in looks for set_grade.", readOnly: true),
             tool("set_audio", "设置音量及淡入淡出", "A clip's sound level, and its fades: a sound clip's fade its sound, a video, photo, title or solid's fade its picture (in from black, out to black).", ["clip_id": str("A clip's id."), "gain_db": num("Sound level in dB, -60...12."), "fade_in": num("Seconds."), "fade_out": num("Seconds.")], required: ["clip_id"]),
             tool("set_transition", "设置转场", "A transition into a clip from the clip that ends where it starts on the same track.", ["clip_id": str("The later clip's id."), "kind": ["type": "string", "enum": ["dissolve", "dipToBlack", "wipe", "none"]], "duration": num("Seconds (default 0.5).")], required: ["clip_id", "kind"]),
@@ -290,7 +307,7 @@ enum MCPTools {
             let words = (args["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !words.isEmpty else { throw MCPToolError("The title needs some text.") }
             let start = max(0, (args["start"] as? Double) ?? 0)
-            let length = max(0.2, (args["duration"] as? Double) ?? 3)
+            let length = max(1 / p.fps, (args["duration"] as? Double) ?? 3)
             let track: UUID
             var edits: [MagicEdit] = []
             if let name = args["track"] as? String {
@@ -358,7 +375,6 @@ enum MCPTools {
             return json(clipsJSON(Array(ids), now()))
 
         case "set_captions":
-            func number(_ k: String) -> Double? { (args[k] as? Double) ?? (args[k] as? Int).map(Double.init) }
             let given = Set((args["clip_ids"] as? [String] ?? []).compactMap(UUID.init(uuidString:)))
             if !(args["clip_ids"] as? [String] ?? []).isEmpty, given.isEmpty { throw MCPToolError("clip_ids aren't clip ids from get_project.") }
             if args["remove"] as? Bool == true {
@@ -377,13 +393,15 @@ enum MCPTools {
             for c in p.clips where targets.contains(c.id) {
                 if let id = c.assetID, let url = model.media.soundURL(id) { _ = await Transcripts.shared.ready(url) }
             }
-            // Captions to fix, found on the captions as they'll be once these clips are captioned.
+            // Captions to fix, found on the captions as they'll be once these clips are captioned and look as asked.
+            let restyle = try captionStyleChange(args)
             var after = p
             after.addCaptions(targets)
+            if after.captions != nil { restyle(&after.captions!.style) }
             let shown = CaptionLayout.blocks(after) { model.media.transcript($0.id) }
             var fixes: [(CaptionBlock, String)] = []
             for e in args["edit"] as? [[String: Any]] ?? [] {
-                guard let at = (e["at"] as? Double) ?? (e["at"] as? Int).map(Double.init), let text = e["text"] as? String else {
+                guard let at = double(e["at"]), let text = e["text"] as? String else {
                     throw MCPToolError("Each edit needs at (timeline seconds) and text.")
                 }
                 let near = shown.first { at >= $0.start && at < $0.end }
@@ -393,14 +411,10 @@ enum MCPTools {
                 guard let b = near else { throw MCPToolError("No caption at \(String(format: "%.2f", at))s.") }
                 fixes.append((b, text))
             }
-            let size = number("size").map { $0.clamped(to: CaptionStyle.sizeRange) }
-            let position = number("position").map { $0.clamped(to: 0.1...0.95) }
-            let highlight = args["highlight"] as? Bool, hidden = args["hidden"] as? Bool
+            let hidden = args["hidden"] as? Bool
             try await perform([.change(targets.first, "字幕") { proj in
                 proj.addCaptions(targets)
-                if let size { proj.captions?.style.size = size }
-                if let position { proj.captions?.style.y = position }
-                if let highlight { proj.captions?.style.highlight = highlight }
+                if proj.captions != nil { restyle(&proj.captions!.style) }
                 if let hidden { proj.captions?.hidden = hidden }
                 for (b, text) in fixes { proj.setCaptionText(b, to: text) }
             }], model, who, draft)
@@ -489,8 +503,12 @@ enum MCPTools {
                 let intensity = args["look_intensity"] as? Double, temp = args["temperature"] as? Double, tint = args["tint"] as? Double
                 let lows = args["shadows_level"] as? Double, mids = args["midtones_level"] as? Double, highs = args["highlights_level"] as? Double
                 let enabled = args["enabled"] as? Bool
-                if intensity != nil || temp != nil || tint != nil || lows != nil || mids != nil || highs != nil || enabled != nil {
-                    edits.append(.change(id, "颜色") { proj in
+                let expects = try (args["look_expects"] as? String).map { v -> Bool in
+                    guard v == "log" || v == "rec709" else { throw MCPToolError("look_expects is log or rec709.") }
+                    return v == "log"
+                }
+                if intensity != nil || temp != nil || tint != nil || lows != nil || mids != nil || highs != nil || enabled != nil || expects != nil {
+                    edits.append(.change(id, "Color") { proj in
                         guard let i = proj.index(of: id) else { return }
                         var g = proj.clips[i].grade ?? ColorGrade()
                         if let intensity { g.lookIntensity = intensity.clamped(to: 0...1) }
@@ -500,6 +518,7 @@ enum MCPTools {
                         if let mids { g.midtonesLevel = mids.clamped(to: -100...100) }
                         if let highs { g.highlightsLevel = highs.clamped(to: -100...100) }
                         if let enabled { g.off = !enabled }
+                        if let expects { g.lookIsLog = expects ? true : nil }
                         proj.clips[i].grade = g.isNeutral ? nil : g
                     })
                 }
@@ -666,6 +685,7 @@ enum MCPTools {
         switch name {
         case "Claude": return NSColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1)
         case "Codex", "ChatGPT": return NSColor(srgbRed: 0.06, green: 0.64, blue: 0.50, alpha: 1)
+        case "Antigravity": return NSColor(srgbRed: 0.30, green: 0.55, blue: 0.96, alpha: 1)
         default:
             var h: UInt64 = 1469598103934665603
             for b in name.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
@@ -794,8 +814,14 @@ enum MCPTools {
         if let t = c.transitionIn { d["transition_in"] = ["kind": t.kind.rawValue, "duration": t.duration] }
         if c.kind == .text {
             d["text"] = c.text.string
-            d["style"] = ["font": c.text.fontName.isEmpty ? "System" : c.text.fontName, "size": round3(c.text.size), "bold": c.text.bold,
-                          "color": hex(c.text.color), "x": round3(c.text.x), "y": round3(c.text.y)]
+            var style: [String: Any] = ["font": c.text.fontName.isEmpty ? "System" : c.text.fontName, "size": round3(c.text.size), "bold": c.text.bold,
+                                        "color": hex(c.text.color), "x": round3(c.text.x), "y": round3(c.text.y)]
+            if let t = c.text.tracking { style["tracking"] = round3(t) }
+            if let s = c.text.shadow {
+                style["shadow"] = ["on": s.on, "color": hex(s.color), "opacity": round3(s.opacity), "blur": round3(s.blur),
+                                   "distance": round3(s.distance), "angle": round3(s.angle ?? 180)] as [String: Any]
+            }
+            d["style"] = style
         }
         if c.kind == .solid { d["color"] = hex(c.color) }
         if let tf = c.transform, !tf.isIdentity {
@@ -835,16 +861,22 @@ enum MCPTools {
         }
         if let lv = c.levels { d["levels"] = ["on": lv.on, "black": lv.black, "white": lv.white, "midtones": (lv.midPoint * 10).rounded() / 10] as [String: Any] }
         if let e = c.voiceIsolation { d["voice_isolation"] = ["on": e.on, "amount": e.amount] as [String: Any] }
+        if let e = c.eq {
+            d["equalizer"] = ["on": e.on, "preset": e.preset.map(\.key) ?? "custom", "bass": e.bass, "mid": e.mid, "treble": e.treble,
+                              "low_cut": e.cutRumble] as [String: Any]
+        }
         if let k = c.greenScreen {
             d["green_screen"] = ["on": k.on, "screen": k.blue ? "blue" : "green", "threshold": round3(k.threshold), "feather": round3(k.feather)] as [String: Any]
         }
         if let s = c.dropShadow {
-            d["drop_shadow"] = ["on": s.on, "color": hex(s.color), "opacity": round3(s.opacity), "blur": round3(s.blur), "distance": round3(s.distance)] as [String: Any]
+            d["drop_shadow"] = ["on": s.on, "color": hex(s.color), "opacity": round3(s.opacity), "blur": round3(s.blur), "distance": round3(s.distance),
+                               "angle": round3(s.angle ?? 180)] as [String: Any]
         }
         if let g = c.grade {
             var gd: [String: Any] = [:]
             if let look = g.look { gd["look"] = g.lookLabel; if look != g.lookLabel { gd["look_file"] = look } }
             if g.lookIntensity != 1 { gd["look_intensity"] = g.lookIntensity }
+            if g.hasCubeLook, g.lookIsLog == true { gd["look_expects"] = "log" }
             if g.off { gd["enabled"] = false }
             for (k, v) in [("exposure", g.exposure), ("contrast", g.contrast), ("saturation", g.saturation), ("temperature", g.temperature), ("tint", g.tint),
                            ("shadows_level", g.shadowsLevel), ("midtones_level", g.midtonesLevel), ("highlights_level", g.highlightsLevel)] where v != 0 {
@@ -865,10 +897,14 @@ enum MCPTools {
     }
 
     private static func projectJSON(_ p: Project, title: String, playhead: Double) -> [String: Any] {
+        func labelled(_ d: [String: Any], _ t: Track) -> [String: Any] {
+            guard let label = t.name, !label.isEmpty else { return d }
+            return d.merging(["label": label]) { $1 }
+        }
         let tracks = p.videoTracks.enumerated().reversed().map { i, t in
-            ["name": "V\(i + 1)", "kind": "video", "hidden": t.hidden, "locked": t.locked] as [String: Any]
+            labelled(["name": "V\(i + 1)", "kind": "video", "hidden": t.hidden, "locked": t.locked], t)
         } + p.audioTracks.enumerated().map { i, t in
-            ["name": "A\(i + 1)", "kind": "audio", "muted": t.muted, "solo": t.solo, "locked": t.locked, "gain_db": t.gainDB] as [String: Any]
+            labelled(["name": "A\(i + 1)", "kind": "audio", "muted": t.muted, "solo": t.solo, "locked": t.locked, "gain_db": t.gainDB], t)
         }
         let clips = p.clips.sorted {
             (trackName($0.trackID, p), $0.start) < (trackName($1.trackID, p), $1.start)
@@ -882,8 +918,10 @@ enum MCPTools {
             "markers": p.markerList.map { ["id": $0.id.uuidString, "time": round3($0.time), "name": $0.name, "color": $0.tint.rawValue] },
             "in_out": p.playRange.map { ["in": round3($0.start), "out": round3($0.end)] } ?? NSNull(),
             "captions": p.captions.map { c in
-                ["hidden": c.hidden, "size": c.style.size, "position": c.style.y, "highlight": c.style.highlight,
-                 "clip_ids": p.captionedClips.map(\.id.uuidString)] as [String: Any]
+                var d = captionStyleJSON(c.style)
+                d["hidden"] = c.hidden
+                d["clip_ids"] = p.captionedClips.map(\.id.uuidString)
+                return d
             } ?? NSNull(),
         ]
     }
@@ -892,10 +930,71 @@ enum MCPTools {
     @MainActor private static func captionsJSON(_ p: Project, _ model: EditorModel) -> Any {
         guard let track = p.captions else { return NSNull() }
         let blocks = CaptionLayout.blocks(p) { model.media.transcript($0.id) }
-        return ["hidden": track.hidden, "size": track.style.size, "position": track.style.y, "highlight": track.style.highlight,
-                "clip_ids": p.captionedClips.map(\.id.uuidString),
-                "count": blocks.count,
-                "captions": blocks.prefix(60).map { ["start": round3($0.start), "end": round3($0.end), "text": $0.text] }] as [String: Any]
+        var out = captionStyleJSON(track.style)
+        out["hidden"] = track.hidden
+        out["clip_ids"] = p.captionedClips.map(\.id.uuidString)
+        out["count"] = blocks.count
+        out["captions"] = blocks.prefix(60).map { ["start": round3($0.start), "end": round3($0.end), "text": $0.text] }
+        return out
+    }
+
+    /// The look all captions share: what's always given, and the rest when it's set.
+    private static func captionStyleJSON(_ s: CaptionStyle) -> [String: Any] {
+        var d: [String: Any] = ["size": s.size, "position": s.y, "highlight": s.highlight, "color": hex(s.textColor),
+                                "highlight_color": hex(s.highlightColor), "outline": s.outline, "outline_color": hex(s.outlineColor)]
+        if let v = s.fontName, !v.isEmpty { d["font"] = v }
+        if s.bold == false { d["bold"] = false }
+        if let v = s.tracking { d["tracking"] = round3(v) }
+        if let sh = s.shadow {
+            d["shadow"] = ["on": sh.on, "color": hex(sh.color), "opacity": round3(sh.opacity), "blur": round3(sh.blur),
+                           "distance": round3(sh.distance), "angle": round3(sh.angle ?? 180)] as [String: Any]
+        }
+        if s.alignment != .center { d["align"] = s.alignment.rawValue }
+        if let v = s.x { d["x"] = round3(v) }
+        if s.reveals { d["reveal"] = true }
+        return d
+    }
+
+    /// set_captions' settings for the look all captions share, as one change to it.
+    private static func captionStyleChange(_ args: [String: Any]) throws -> (inout CaptionStyle) -> Void {
+        var steps: [(inout CaptionStyle) -> Void] = []
+        if let v = double(args["size"]) { steps.append { $0.size = v.clamped(to: CaptionStyle.sizeRange) } }
+        if let v = double(args["position"]) { steps.append { $0.y = v.clamped(to: 0.1...0.95) } }
+        if let v = args["highlight"] as? Bool { steps.append { $0.highlight = v } }
+        if let v = (args["font"] as? String)?.trimmingCharacters(in: .whitespaces) {
+            if !v.isEmpty, v.lowercased() != "system", !NSFontManager.shared.availableFontFamilies.contains(where: { $0.caseInsensitiveCompare(v) == .orderedSame }) {
+                throw MCPToolError("There's no font family called \(v) on this Mac.")
+            }
+            let family = NSFontManager.shared.availableFontFamilies.first { $0.caseInsensitiveCompare(v) == .orderedSame }
+            steps.append { $0.fontName = family }
+        }
+        if let v = args["bold"] as? Bool { steps.append { $0.bold = v ? nil : false } }
+        if let v = double(args["tracking"]) { steps.append { $0.tracking = v == 0 ? nil : v.clamped(to: CaptionStyle.trackingRange) } }
+        if let c = try colorArg(args["color"]) { steps.append { $0.textColor = c } }
+        if let c = try colorArg(args["highlight_color"]) { steps.append { $0.highlightColor = c } }
+        if let v = args["outline"] as? Bool { steps.append { $0.outline = v } }
+        if let c = try colorArg(args["outline_color"]) { steps.append { $0.outlineColor = c } }
+        let color = try colorArg(args["shadow_color"]), opacity = double(args["shadow_opacity"]), blur = double(args["shadow_blur"])
+        let distance = double(args["shadow_distance"]), angle = double(args["shadow_angle"]), on = args["shadow"] as? Bool
+        if on != nil || color != nil || opacity != nil || blur != nil || distance != nil || angle != nil {
+            steps.append { s in
+                var sh = s.shadow ?? TextShadow()
+                sh.on = on ?? true
+                if let color { sh.color = color }
+                if let opacity { sh.opacity = opacity.clamped(to: 0...1) }
+                if let blur { sh.blur = blur.clamped(to: 0...60) }
+                if let distance { sh.distance = distance.clamped(to: 0...60) }
+                if let angle { sh.angle = angle == 180 ? nil : angle.truncatingRemainder(dividingBy: 360) }
+                s.shadow = sh
+            }
+        }
+        if let v = args["align"] as? String {
+            guard let a = CaptionAlign(rawValue: v) else { throw MCPToolError("align is left, center or right.") }
+            steps.append { $0.align = a == .center ? nil : a }
+        }
+        if let v = double(args["x"]) { steps.append { $0.x = v == CaptionStyle.restingAcross($0.alignment) ? nil : v.clamped(to: 0...1) } }
+        if let v = args["reveal"] as? Bool { steps.append { $0.reveal = v ? true : nil } }
+        return { s in for step in steps { step(&s) } }
     }
 }
 
@@ -926,13 +1025,14 @@ extension MCPTools {
             tool("set_in_out", "设置入点和出点", "The in/out range: what Loop plays and what export can be limited to (range_only).",
                  ["in": num("Timeline seconds."), "out": num("Timeline seconds."), "clear": ["type": "boolean", "description": "Remove the range."]]),
             tool("set_effects", "设置画面及人声效果",
-                 "Effects on a video, photo or solid, and Voice Isolation on sound. voice_isolation (a sound clip, or a video's linked sound): as Final Cut's, keeps the voice and takes out everything else (noise, room, music); amount (0...100, default 100: all of it out); it's made in the background the first time. hue_saturation (video and photos): Photoshop's Hue/Saturation, for all colors (range master) or one range of them. levels (video and photos): black and white points, 0...255. mask: a rectangle on the clip's picture (before set_transform moves and scales it, so it goes with it), corners 100 for fully round (a circle when square), a shadow under it; a rounded mask with a shadow plus a smaller scale makes a picture-in-picture. green_screen: takes the green (or blue) screen out of the picture, showing what's on the tracks below. Give an object to add or change one (leave out what shouldn't change); {\"remove\": true} takes it off.",
+                 "Effects on a video, photo or solid, and Voice Isolation and the equalizer on sound. voice_isolation (a sound clip, or a video's linked sound): as Final Cut's, keeps the voice and takes out everything else (noise, room, music); amount (0...100, default 100: all of it out); it's made in the background the first time. equalizer (a sound clip, or a video's linked sound): a preset (clearer_voice; background_music for music under talking; fuller; crisper; phone_call; flat), then bass, mid and treble in dB (-12...12) and low_cut (takes out hum, wind and traffic rumble) to adjust it. hue_saturation (video and photos): Photoshop's Hue/Saturation, for all colors (range master) or one range of them. levels (video and photos): black and white points, 0...255. mask: a rectangle on the clip's picture (before set_transform moves and scales it, so it goes with it), corners 100 for fully round (a circle when square), a shadow under it; a rounded mask with a shadow plus a smaller scale makes a picture-in-picture. green_screen: takes the green (or blue) screen out of the picture, showing what's on the tracks below. Give an object to add or change one (leave out what shouldn't change); {\"remove\": true} takes it off.",
                  ["clip_id": str("A video, photo or solid clip's id."),
                   "hue_saturation": ["type": "object", "description": "remove (true takes it off), on (boolean), range (master, reds, yellows, greens, cyans, blues or magentas; default master), hue (degrees, -180...180), saturation (-100...100), lightness (-100...100). Each range keeps its own values."],
                   "levels": ["type": "object", "description": "remove (true takes it off), on (boolean), black (0...254: this and darker becomes black), white (1...255: this and brighter becomes white), midtones (on the same 0...255 scale, between black and white: halfway leaves the midtones, nearer black brightens them, nearer white darkens them; it keeps them in proportion if black or white move after). Give black and white first when changing them too."],
                   "mask": ["type": "object", "description": "remove (true takes it off), on (boolean), x and y (its centre, 0...1 from the top left of the frame), width and height (0...1 of the frame), corners (0...100, 100 fully round), feather (soft edge, points for a 1080-pixel-tall frame, 0...200), shadow (0...100, a soft shadow under it; 0 none)."],
                   "green_screen": ["type": "object", "description": "remove (true takes it off), on (boolean), screen (green or blue), threshold (0...100, how much goes; default 40), feather (0...100, how soft the edge; default 10)."],
-                  "voice_isolation": ["type": "object", "description": "remove (true takes it off), on (boolean), amount (0...100: how much of everything but the voice is taken out; default 100)."]],
+                  "voice_isolation": ["type": "object", "description": "remove (true takes it off), on (boolean), amount (0...100: how much of everything but the voice is taken out; default 100)."],
+                  "equalizer": ["type": "object", "description": "remove (true takes it off), on (boolean), preset (clearer_voice, background_music, fuller, crisper, phone_call, flat; applied first), bass, mid, treble (dB, -12...12), low_cut (boolean)."]],
                  required: ["clip_id"]),
             tool("set_transform", "设置位置与缩放", "Moves and scales a video, photo or solid in the frame, for reframing (keeping a subject in a vertical crop, a picture-in-picture). With zoom, it animates over the clip between the full frame and this scale and framing: pushing in on a moment, or following the action in a screen recording. A title's place is set with set_title_style.",
                  ["clip_id": str("A clip's id."), "scale": num("1 fits the frame; 2 is twice as big (0.05...10). With zoom, how far in it goes (default 2)."),
@@ -959,8 +1059,9 @@ extension MCPTools {
                   "y_smooth": ["type": "boolean", "description": "Eased Y move (default true), or false for constant-speed linear motion."],
                   "reset": ["type": "boolean", "description": "Back to fitted and centred, with no zoom or position animation."]],
                  required: ["clip_id"]),
-            tool("set_title_style", "设置标题样式", "A title's words and look. Leave out what shouldn't change.",
-                 ["clip_id": str("A title clip's id."), "text": str("The words."), "font": str("A font family installed on this Mac, or \"System\"."),
+            tool("set_title_style", "Title style", "A title's words and look, or several titles' at once (one undo step). Leave out what shouldn't change.",
+                 ["clip_id": str("A title clip's id."), "clip_ids": ["type": "array", "items": ["type": "string"], "description": "Several title clips' ids, to style alike (instead of clip_id)."],
+                  "text": str("The words (each title given gets them)."), "font": str("A font family installed on this Mac, or \"System\"."),
                   "size": num("Points, for a 1080-pixel-tall frame (12...600; default 110)."), "bold": ["type": "boolean"],
                   "color": str("Hex, like #FFFFFF."), "x": num("Its centre across, 0 (left) to 1 (right)."), "y": num("Its centre down, 0 (top) to 1 (bottom)."),
                   "outline": ["type": "boolean", "description": "An outline round the letters, on or off."],
@@ -970,8 +1071,9 @@ extension MCPTools {
                   "shadow_color": str("Hex (default #000000; turns the shadow on)."),
                   "shadow_opacity": num("0...1 (default 0.6; turns the shadow on)."),
                   "shadow_blur": num("Softness in points, for a 1080-pixel-tall frame (0...60; default 14; turns the shadow on)."),
-                  "shadow_distance": num("How far down, in points for a 1080-pixel-tall frame (0...60; default 5; turns the shadow on).")],
-                 required: ["clip_id"]),
+                  "shadow_distance": num("How far it falls, in points for a 1080-pixel-tall frame (0...60; default 5; turns the shadow on)."),
+                  "shadow_angle": num("Which way it falls, degrees clockwise from straight up: 90 right, 180 down (default 180; turns the shadow on)."),
+                  "tracking": num("Space between letters, as a percentage of the size, on top of the font's kerning (-50...100; 0 is the font's own).")]),
             tool("freeze_frame", "定格", "Holds one frame of a video clip: the clip is cut there, the held frame goes in, and what follows on its tracks moves along to make room.",
                  ["clip_id": str("A video clip's id."), "at": num("Timeline time inside the clip (default: its middle)."), "seconds": num("How long to hold (default 2).")],
                  required: ["clip_id"]),
@@ -979,8 +1081,9 @@ extension MCPTools {
             tool("detach_audio", "分离音频", "Unlinks a video from its sound, so each can be moved, trimmed or deleted on its own.", ["clip_id": str("The video's or its sound's id.")], required: ["clip_id"]),
             tool("duplicate_clip", "复制片段", "Copies a clip (and anything linked to it) to another time.",
                  ["clip_id": str("A clip's id."), "start": num("Where the copy starts (default: straight after the clip).")], required: ["clip_id"]),
-            tool("set_track", "设置轨道", "A track's switches and level.",
-                 ["track": str("V1, V2… or A1, A2…"), "hidden": ["type": "boolean", "description": "Video tracks."], "muted": ["type": "boolean", "description": "Audio tracks."],
+            tool("set_track", "设置轨道", "A track's label, switches and level.",
+                 ["track": str("V1, V2… or A1, A2…"), "label": str("The track's label, shown in its header next to V1/A1 (empty clears it)."),
+                  "hidden": ["type": "boolean", "description": "Video tracks."], "muted": ["type": "boolean", "description": "Audio tracks."],
                   "solo": ["type": "boolean", "description": "Audio tracks."], "locked": ["type": "boolean"], "gain_db": num("Audio tracks, -60...12.")],
                  required: ["track"]),
             tool("add_solid", "添加纯色片段", "Adds a solid color (a background, a flash, a color card).",
@@ -1203,8 +1306,33 @@ extension MCPTools {
                     enhanceEdits.append(.change(snd.id, "人声分离") { q in if let i = q.index(of: snd.id) { q.clips[i].voiceIsolation = value } })
                 }
             }
+            if args["equalizer"] != nil {
+                let sounds = c.kind == .audio ? [c] : p.clips.filter { $0.kind == .audio && $0.linkID != nil && $0.linkID == c.linkID }
+                guard !sounds.isEmpty else { throw MCPToolError("\(p.name(of: c)) has no sound to equalize.") }
+                let o = args["equalizer"] as? [String: Any] ?? [:]
+                let preset = try (o["preset"] as? String).map { key in
+                    guard key == "flat" || Equalizer.Preset.allCases.contains(where: { $0.key == key }) else {
+                        throw MCPToolError("preset is one of flat, \(Equalizer.Preset.allCases.map(\.key).joined(separator: ", ")).")
+                    }
+                    return Equalizer.Preset.allCases.first { $0.key == key }?.equalizer ?? Equalizer()
+                }
+                for snd in sounds {
+                    var e: Equalizer?
+                    if !removes(args["equalizer"]) {
+                        var v = preset ?? snd.eq ?? Equalizer()
+                        v.on = o["on"] as? Bool ?? true
+                        if let x = double(o["bass"]) { v.bass = x.clamped(to: Equalizer.dbRange) }
+                        if let x = double(o["mid"]) { v.mid = x.clamped(to: Equalizer.dbRange) }
+                        if let x = double(o["treble"]) { v.treble = x.clamped(to: Equalizer.dbRange) }
+                        if let x = o["low_cut"] as? Bool { v.cutRumble = x }
+                        e = v
+                    }
+                    let value = e
+                    enhanceEdits.append(.change(snd.id, "Equalizer") { q in if let i = q.index(of: snd.id) { q.clips[i].eq = value } })
+                }
+            }
             if c.kind == .audio {
-                guard !enhanceEdits.isEmpty else { throw MCPToolError("Sound takes voice_isolation; the other effects are for pictures.") }
+                guard !enhanceEdits.isEmpty else { throw MCPToolError("Sound takes voice_isolation and equalizer; the other effects are for pictures.") }
                 try await perform(enhanceEdits, model, who, draft)
                 return json(clipsJSON([c.id], now()))
             }
@@ -1379,8 +1507,16 @@ extension MCPTools {
             return json(clipsJSON([c.id], now()))
 
         case "set_title_style":
-            let c = try clipArg(args, p)
-            guard c.kind == .text else { throw MCPToolError("That clip isn't a title.") }
+            // One title (clip_id) or several (clip_ids), restyled as one undo step.
+            let raw = (args["clip_ids"] as? [String]).flatMap { $0.isEmpty ? nil : $0 } ?? (args["clip_id"] as? String).map { [$0] } ?? []
+            guard !raw.isEmpty else { throw MCPToolError("clip_id or clip_ids is needed (see get_project).") }
+            var ids: [UUID] = []
+            for s in raw {
+                guard let id = UUID(uuidString: s), let c = p.clip(id) else { throw MCPToolError("No clip with id \(s). get_project has them.") }
+                guard c.kind == .text else { throw MCPToolError("\(p.name(of: c)) isn't a title.") }
+                guard !p.isLocked(c.trackID) else { throw MCPToolError("\(p.name(of: c)) is on a locked track.") }
+                if !ids.contains(id) { ids.append(id) }
+            }
             var font: String?
             if let f = (args["font"] as? String)?.trimmingCharacters(in: .whitespaces) {
                 if f.lowercased() == "system" || f.isEmpty {
@@ -1403,21 +1539,22 @@ extension MCPTools {
             let shadowOpacity = double(args["shadow_opacity"]).map { $0.clamped(to: 0...1) }
             let shadowBlur = double(args["shadow_blur"]).map { $0.clamped(to: 0...60) }
             let shadowDistance = double(args["shadow_distance"]).map { $0.clamped(to: 0...60) }
+            let shadowAngle = double(args["shadow_angle"]).map { a -> Double in let r = a.truncatingRemainder(dividingBy: 360); return r < 0 ? r + 360 : r }
+            let tracking = double(args["tracking"]).map { $0.clamped(to: -50...100) }
             let outlineSet = outlineOn != nil || outlineColor != nil || outlineWidth != nil
-            let shadowSet = shadowOn != nil || shadowColor != nil || shadowOpacity != nil || shadowBlur != nil || shadowDistance != nil
-            guard font != nil || color != nil || words != nil || size != nil || bold != nil || x != nil || y != nil || outlineSet || shadowSet else {
-                throw MCPToolError("Give at least one of text, font, size, bold, color, x, y, outline…, shadow….")
+            let shadowSet = shadowOn != nil || shadowColor != nil || shadowOpacity != nil || shadowBlur != nil || shadowDistance != nil || shadowAngle != nil
+            guard font != nil || color != nil || words != nil || size != nil || bold != nil || x != nil || y != nil || tracking != nil || outlineSet || shadowSet else {
+                throw MCPToolError("Give at least one of text, font, size, bold, color, x, y, tracking, outline…, shadow….")
             }
-            var edits: [MagicEdit] = []
-            if let words { edits.append(.type(c.id, words)) }
-            edits.append(.change(c.id, "标题样式") { q in
-                guard let i = q.index(of: c.id) else { return }
+            func restyle(_ q: inout Project, _ id: UUID) {
+                guard let i = q.index(of: id) else { return }
                 if let font { q.clips[i].text.fontName = font }
                 if let color { q.clips[i].text.color = color }
                 if let size { q.clips[i].text.size = size }
                 if let bold { q.clips[i].text.bold = bold }
                 if let x { q.clips[i].text.x = x }
                 if let y { q.clips[i].text.y = y }
+                if let tracking { q.clips[i].text.tracking = tracking == 0 ? nil : tracking }
                 if outlineSet {
                     var o = q.clips[i].text.outline ?? TextOutline()
                     o.on = outlineOn ?? true
@@ -1432,11 +1569,17 @@ extension MCPTools {
                     if let shadowOpacity { s.opacity = shadowOpacity }
                     if let shadowBlur { s.blur = shadowBlur }
                     if let shadowDistance { s.distance = shadowDistance }
+                    if let shadowAngle { s.angle = shadowAngle == 180 ? nil : shadowAngle }
                     q.clips[i].text.shadow = s
                 }
-            })
+            }
+            var edits: [MagicEdit] = []
+            for id in ids {
+                if let words { edits.append(.type(id, words)) }
+                edits.append(.change(id, "Title style") { restyle(&$0, id) })
+            }
             try await perform(edits, model, who, draft)
-            return json(clipsJSON([c.id], now()))
+            return json(clipsJSON(ids, now()))
 
         case "freeze_frame":
             let c = try clipArg(args, p)
@@ -1515,11 +1658,13 @@ extension MCPTools {
             let id = p.tracks(kind)[i - 1].id
             let hidden = args["hidden"] as? Bool, muted = args["muted"] as? Bool, solo = args["solo"] as? Bool, locked = args["locked"] as? Bool
             let gain = double(args["gain_db"]).map { $0.clamped(to: -60...12) }
-            guard hidden != nil || muted != nil || solo != nil || locked != nil || gain != nil else {
-                throw MCPToolError("Give hidden, muted, solo, locked or gain_db.")
+            let label = args["label"] as? String
+            guard label != nil || hidden != nil || muted != nil || solo != nil || locked != nil || gain != nil else {
+                throw MCPToolError("Give label, hidden, muted, solo, locked or gain_db.")
             }
             try await perform([.change(nil, "轨道") { q in
                 func edit(_ t: inout Track) {
+                    if let label { t.rename(label) }
                     if let hidden { t.hidden = hidden }
                     if let muted { t.muted = muted }
                     if let solo { t.solo = solo }
@@ -1530,7 +1675,7 @@ extension MCPTools {
                 if let j = q.audioTracks.firstIndex(where: { $0.id == id }) { edit(&q.audioTracks[j]) }
             }], model, who, draft)
             let t = now().tracks(kind)[i - 1]
-            return json(["track": n, "hidden": t.hidden, "muted": t.muted, "solo": t.solo, "locked": t.locked, "gain_db": round3(t.gainDB)])
+            return json(["track": n, "label": t.name ?? "", "hidden": t.hidden, "muted": t.muted, "solo": t.solo, "locked": t.locked, "gain_db": round3(t.gainDB)])
 
         case "add_solid":
             let color = try colorArg(args["color"]) ?? .black

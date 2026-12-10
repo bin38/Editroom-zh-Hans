@@ -1,6 +1,6 @@
 # Editroom 简体中文版
 
-本仓库是 [Wonder Assembly 的 Editroom](https://github.com/robbietilton/Editroom) 社区汉化分支，基于上游 `v1.2.5`。它是一款 macOS 多轨视频编辑器，支持剪辑、调色、音频混合、字幕、导出，以及通过 MCP 操作当前工程。界面采用简体中文，工程文件沿用原版的 `.room` 格式。MCP 工具名和参数名保留英文，标题和素材名支持中文。
+本仓库是 [Wonder Assembly 的 Editroom](https://github.com/robbietilton/Editroom) 社区汉化分支，基于上游 `v1.3.4`。它是一款 macOS 多轨视频编辑器，支持剪辑、调色、音频混合、字幕、导出，以及通过 MCP 操作当前工程。界面采用简体中文，工程文件沿用原版的 `.room` 格式。MCP 工具名和参数名保留英文，标题和素材名支持中文。
 
 ## 安装
 
@@ -8,7 +8,7 @@
 
 ## 接入 Codex
 
-打开中文版，在「设置 → 智能剪辑 → AI 应用」找到 ChatGPT，点「连接」。重新打开 Codex 会话后，让它读取 Editroom 的当前时间轴。写入操作作用于中文版当前选中的标签页，可先新建一个测试工程。
+打开中文版，在「设置 → 智能剪辑」找到 ChatGPT，点「连接」。重新打开 Codex 会话后，让它读取 Editroom 的当前时间轴。写入操作作用于中文版当前选中的标签页，可先新建一个测试工程。
 
 也可使用 Codex CLI 注册已安装的中文版。
 

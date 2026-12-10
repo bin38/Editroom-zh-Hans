@@ -3,17 +3,17 @@
   <channel>
     <title>Editroom</title>
     <item>
-      <title>Version 1.2.4</title>
-      <pubDate>Tue, 01 Dec 2026 23:37:43 +0000</pubDate>
-      <sparkle:version>25</sparkle:version>
-      <sparkle:shortVersionString>1.2.4</sparkle:shortVersionString>
+      <title>Version 1.3.3</title>
+      <pubDate>Tue, 08 Dec 2026 04:36:07 +0000</pubDate>
+      <sparkle:version>34</sparkle:version>
+      <sparkle:shortVersionString>1.3.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <link>https://github.com/robbietilton/Editroom/releases/tag/v1.2.4</link>
-      <changes><![CDATA[Instant audio playback when pressing Play (pre-primed while paused)
-Opening a project now fits the entire timeline in view
-Fixed a rare viewer freeze when starting playback after hovering media thumbnails
-Fixed live trim release briefly flashing an earlier clip instead of the current playhead frame]]></changes>
-      <enclosure url="https://github.com/robbietilton/Editroom/releases/download/v1.2.4/Editroom.dmg" sparkle:edSignature="8FhizYrrq/jGj+MB7WgjIMrK/Pv3dvgeugdt3AUxWx3dLNCaQ3kJj1WBwsIJgFuEx4nAZahde5sxzQ/vG6nVAA==" length="13616530" type="application/octet-stream"/>
+      <link>https://github.com/robbietilton/Editroom/releases/tag/v1.3.3</link>
+      <changes><![CDATA[Captions: Choose a font, tracking, alignment and a shadow, show words as they're said, and drag captions in the viewer.
+Audio: New Equalizer effect with presets and Bass, Mid and Treble controls.
+Video: Transparent overlays (ProRes 4444 and HEVC with alpha) now keep their transparency.
+Fixes: Better stability with external drives, and improved Magic visuals in the viewer.]]></changes>
+      <enclosure url="https://github.com/robbietilton/Editroom/releases/download/v1.3.3/Editroom.dmg" sparkle:edSignature="POnbXX3rlE/PxpFXwCZ1zp5+bVUQASv9NN2kRWgRyzCDctcFwidan6J7jV1eIO9WwhkruwGyXqtEuvd1Wc7cCQ==" length="14030009" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
